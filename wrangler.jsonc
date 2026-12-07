@@ -6,12 +6,20 @@
   "compatibility_flags": ["nodejs_compat"],
   "upload_source_maps": true,
 
-  // Unified Multi-Host Custom Routes (1 Monorepo · 1 Worker for Portal & OJS Engine)
+  // Unified Multi-Host Zone Routes & Custom Domains (1 Monorepo · 1 Worker for Portal & OJS Engine)
+  // 1) Explicit Zone Routes (`zone_name`) stay at highest routing precedence to override `*.vz.gay/*`
+  //    on `vz-wildcard-proxy` and `*/*` on `vzbuilder`.
+  //    `journal.vz.gay` and `jurnal.vz.gay` rely on existing wildcard DNS (`*.vz.gay AAAA 100::` Proxied)
+  //    and Universal SSL to conserve the Free Plan DNS record quota.
+  // 2) Custom Domains (`custom_domain: true`) are added ONLY for `*.*.vz.gay` (`ojs.journal.vz.gay`,
+  //    `ojs.jurnal.vz.gay`) because Universal SSL (`*.vz.gay`) does not cover an extra subdomain level.
   "routes": [
     { "pattern": "journal.vz.gay/*", "zone_name": "vz.gay" },
     { "pattern": "jurnal.vz.gay/*", "zone_name": "vz.gay" },
     { "pattern": "ojs.journal.vz.gay/*", "zone_name": "vz.gay" },
-    { "pattern": "ojs.jurnal.vz.gay/*", "zone_name": "vz.gay" }
+    { "pattern": "ojs.jurnal.vz.gay/*", "zone_name": "vz.gay" },
+    { "pattern": "ojs.journal.vz.gay", "zone_name": "vz.gay", "custom_domain": true },
+    { "pattern": "ojs.jurnal.vz.gay", "zone_name": "vz.gay", "custom_domain": true }
   ],
 
   // Regional Database Optimization for Arenhost Indonesia MySQL:

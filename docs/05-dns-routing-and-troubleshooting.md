@@ -2,20 +2,18 @@
 
 ---
 
-## 1. Pengaturan DNS di Cloudflare (`vz.gay` Zone)
+## 1. Pengaturan DNS, SSL `*.*.vz.gay`, & Precedence Routing di Cloudflare (`vz.gay` Zone)
 
-Pastikan keempat subdomain berikut memiliki DNS record yang **Proxied (Awan Oranye ON)** di Cloudflare Dashboard (**DNS → Records**) agar Traffic Routes di `wrangler.jsonc` dapat mencegat request:
+Karena zona `vz.gay` sudah memiliki wildcard DNS **`*.vz.gay` (`AAAA 100::` Proxied)** serta wildcard route `*.vz.gay/*` pada Worker **`vz-wildcard-proxy`** (dan `*/*` pada `vzbuilder`), sedangkan **`ojs.journal.vz.gay`** dan **`ojs.jurnal.vz.gay`** adalah subdomain `*.*.vz.gay` yang tidak dicakup oleh sertifikat Universal SSL `*.vz.gay`, maka [`wrangler.jsonc`](../wrangler.jsonc) memisahkan kedua level subdomain secara efisien:
 
-| Type | Name | Target / Content | Proxy Status |
-| :--- | :--- | :--- | :--- |
-| `AAAA` | `journal` | `100::` *(Worker Route Originless Placeholder)* | **Proxied (Orange)** |
-| `AAAA` | `jurnal` | `100::` | **Proxied (Orange)** |
-| `AAAA` | `ojs.journal` | `100::` | **Proxied (Orange)** |
-| `AAAA` | `ojs.jurnal` | `100::` | **Proxied (Orange)** |
+1. **`journal.vz.gay` & `jurnal.vz.gay` (`*.vz.gay`) — Cukup Zone Routes (Hemat Kuota DNS Free Plan):**
+   - Tidak memakai Custom Domain agar tidak memakan kuota DNS record pada Cloudflare Free Plan (200 record); resolusi DNS dan SSL sudah otomatis memakai wildcard `*.vz.gay` (`AAAA 100::` Proxied + Universal SSL).
+   - Cukup memakai Explicit Zone Route (`journal.vz.gay/*` & `jurnal.vz.gay/*`) agar prioritasnya mengalahkan `*.vz.gay/*` di `vz-wildcard-proxy`.
+2. **`ojs.journal.vz.gay` & `ojs.jurnal.vz.gay` (`*.*.vz.gay`) — Custom Domains + Zone Routes:**
+   - **Custom Domains (`"custom_domain": true`):** Menerbitkan sertifikat Edge SSL khusus untuk `*.*.vz.gay` sekaligus membuat origin DNS record secara otomatis.
+   - **Explicit Zone Routes (`"zone_name": "vz.gay"`):** Tetap dipasang karena kasta/prioritas Zone Routes berada di atas Custom Domains, sehingga langsung mengalahkan `*.vz.gay/*` pada `vz-wildcard-proxy`.
 
-*(Catatan: Jika sudah ada record CNAME/A lama yang mengarah ke IP cPanel Arenhost pada `journal` atau `jurnal`, hapus atau ganti menjadi `AAAA 100::` Proxied agar Worker `vzjournal` yang melayani seluruh trafik, bukan server cPanel Apache).*
-
-Pastikan juga **SSL/TLS Encryption Mode** di zona `vz.gay` minimal **Full** atau **Full (Strict)**.
+Pastikan **SSL/TLS Encryption Mode** di zona `vz.gay` minimal **Full** atau **Full (Strict)**.
 
 ---
 
