@@ -10,13 +10,13 @@ Proyek `vzjournal` menggabungkan 2 proses build dalam 1 kali deploy:
 
 Secara bawaan, runner **Workers Builds** di Cloudflare **tidak menjalankan `--recurse-submodules`** saat meng-clone GitHub. Karena itu, proyek ini sudah dilengkapi skrip [`scripts/prepare-ojs.mjs`](../scripts/prepare-ojs.mjs) yang otomatis menarik ke-19 submodule publik OJS hanya ketika `ojs/lib/pkp/includes/bootstrap.php` belum ditemukan.
 
-### Pengaturan di Cloudflare Dashboard
+### Pengaturan Deploy Pertama Kali di Cloudflare Dashboard (`Create an app`)
 
-1. Pastikan repositori GitHub `nabhan-rp/vzjournal` sudah ter-push penuh dan seluruh ID resource di `wrangler.jsonc` + secrets dari [Panduan 02](./02-cloudflare-provisioning.md) sudah terisi.
-2. Buka **Cloudflare Dashboard → Workers & Pages → Create / pilih Worker `vzjournal` → Settings → Builds**.
-3. Sambungkan repositori GitHub **`nabhan-rp/vzjournal`** (branch produksi: `main`).
-4. Isi konfigurasi build persis seperti ini:
-   - **Root directory:** `/` *(kosongkan / root monorepo)*
+1. **Siap 1-Klik Auto-Provisioning (Tanpa Perlu Buat ID D1/KV/R2/Queue Manual):**
+   Pada [`wrangler.jsonc`](../wrangler.jsonc), `database_id` D1 dan `id` KV sengaja dikosongkan agar **Wrangler v4 Automatic Provisioning** otomatis membuat dan mengikat **D1 (`vzjournal-portal-db`)**, **R2 (`vzjournal-assets`)**, **KV (`JOURNAL_KV`)**, dan **Queue (`vzjournal-jobs`)** saat deploy pertama di Workers Builds! Blok `hyperdrive` dikomentari sementara hingga Anda siap memasukkan ID Hyperdrive MySQL Arenhost dari [Panduan 02](./02-cloudflare-provisioning.md).
+2. Buka **Cloudflare Dashboard → Workers & Pages → Create → Import a repository** dan pilih **`nabhan-rp/vzjournal`**.
+3. Pada layar **Set up your application** (scroll ke bawah di dalam kartu formulir), isi persis seperti ini:
+   - **Project name:** `vzjournal`
    - **Build command:**
      ```bash
      npm run cf:build
@@ -25,7 +25,10 @@ Secara bawaan, runner **Workers Builds** di Cloudflare **tidak menjalankan `--re
      ```bash
      npx wrangler deploy
      ```
-5. Pastikan **Non-production branch** tidak memakai `wrangler deploy` ke Worker produksi yang sama (untuk Worker yang memakai Durable Objects + Containers, Version URL pratinjau tidak dibuat otomatis; gunakan local dev atau environment staging terpisah bila ingin menguji branch fitur).
+   - *(Jika membuka **Advanced settings**: biarkan **Root directory** `/` dan **Production branch** `main`).*
+4. Klik tombol biru **Deploy** — Portal `journal.vz.gay` / `jurnal.vz.gay` serta container `ojs.journal.vz.gay` akan langsung ter-build dan ter-provision!
+5. Setelah deploy pertama sukses dan database MySQL Arenhost siap, buat konfigurasi Hyperdrive lalu uncomment blok `"hyperdrive"` di `wrangler.jsonc` dan masukkan runtime secrets melalui **Settings → Variables and Secrets** di Dashboard atau `npx wrangler secret put ...` sesuai [Panduan 02](./02-cloudflare-provisioning.md).
+6. Pastikan **Non-production branch** tidak memakai `wrangler deploy` ke Worker produksi yang sama.
 
 > **Catatan Build Pertama:** Deploy pertama kali akan memakan waktu beberapa menit karena Cloudflare membangun image container multi-stage OJS 3.6 + Composer + FrankenPHP dan mendorongnya ke registry internal Cloudflare Containers. Deploy berikutnya akan jauh lebih cepat karena layer cache Docker.
 

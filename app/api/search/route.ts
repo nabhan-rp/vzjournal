@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getCloudflareEnv } from '@/lib/cloudflareEnv';
+import { getCloudflareEnv, getHyperdriveBinding } from '@/lib/cloudflareEnv';
 import { executeFederatedScholarlySearch } from '@/lib/openDoiSearch';
 
 export async function GET(request: Request) {
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
     onlyOpenAccess,
     yearFrom: yearFromRaw > 1900 ? yearFromRaw : undefined,
     sourceFilter,
-    hyperdrive: env.HYPERDRIVE,
+    hyperdrive: getHyperdriveBinding(env, 'HYPERDRIVE'),
     kv: env.JOURNAL_KV,
     ojsBaseUrl: env.APP_OJS_URL ?? 'https://ojs.journal.vz.gay',
   });

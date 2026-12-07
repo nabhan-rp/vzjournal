@@ -58,49 +58,46 @@
   ],
 
   // Cloudflare Hyperdrive -> Arenhost cPanel MySQL (shared WHM account with wonderplace)
-  // 1) HYPERDRIVE: Edge query caching enabled (60s) for instant journal/issue/article reads on journal.vz.gay
-  // 2) HYPERDRIVE_FRESH: Query caching disabled for fresh Smart Cron `jobs` checks & live editorial status
-  // Create via:
+  // Uncomment after creating your Hyperdrive configs (Dashboard -> Hyperdrive, or via CLI):
   //   npx wrangler hyperdrive create vzjournal-mysql --connection-string="mysql://USER:PASS@HOST:3306/DB"
   //   npx wrangler hyperdrive create vzjournal-mysql-fresh --connection-string="mysql://USER:PASS@HOST:3306/DB" --caching-disabled
-  "hyperdrive": [
-    {
-      "binding": "HYPERDRIVE",
-      "id": "00000000000040008000000000000001",
-      "localConnectionString": "mysql://ojs:ojs@127.0.0.1:3306/vzjournal_ojs"
-    },
-    {
-      "binding": "HYPERDRIVE_FRESH",
-      "id": "00000000000040008000000000000002",
-      "localConnectionString": "mysql://ojs:ojs@127.0.0.1:3306/vzjournal_ojs"
-    }
-  ],
+  // "hyperdrive": [
+  //   {
+  //     "binding": "HYPERDRIVE",
+  //     "id": "<YOUR_VZJOURNAL_MYSQL_HYPERDRIVE_ID>",
+  //     "localConnectionString": "mysql://ojs:ojs@127.0.0.1:3306/vzjournal_ojs"
+  //   },
+  //   {
+  //     "binding": "HYPERDRIVE_FRESH",
+  //     "id": "<YOUR_VZJOURNAL_MYSQL_FRESH_HYPERDRIVE_ID>",
+  //     "localConnectionString": "mysql://ojs:ojs@127.0.0.1:3306/vzjournal_ojs"
+  //   }
+  // ],
 
   // Pure Serverless Cloudflare D1 Database dedicated to VZ Journal Portal Studio features
-  // (Call for Papers, Research Shelf, AI Literature Matrices, Preprints & Open Datasets)
+  // (Auto-provisioned automatically by Wrangler on first deploy when `database_id` is omitted!)
   "d1_databases": [
     {
       "binding": "JOURNAL_PORTAL_DB",
       "database_name": "vzjournal-portal-db",
-      "database_id": "00000000-0000-4000-8000-000000000003",
       "migrations_dir": "migrations"
     }
   ],
 
   // Dual-zone R2 Storage: `public/*` (covers, assets, OA galleys) & `private/*` (OJS `files_dir` manuscripts)
+  // (Auto-provisioned automatically by Wrangler on first deploy!)
   "r2_buckets": [
     {
       "binding": "JOURNAL_R2",
-      "bucket_name": "vzjournal-assets",
-      "preview_bucket_name": "vzjournal-assets"
+      "bucket_name": "vzjournal-assets"
     }
   ],
 
   // Stateless OJS PHP Sessions (`ojs:sess:*`), Application Cache, & Open DOI Metadata Cache
+  // (Auto-provisioned automatically by Wrangler on first deploy when `id` is omitted!)
   "kv_namespaces": [
     {
-      "binding": "JOURNAL_KV",
-      "id": "00000000000040008000000000000004"
+      "binding": "JOURNAL_KV"
     }
   ],
 

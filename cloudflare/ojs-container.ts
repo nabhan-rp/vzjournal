@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { getHyperdriveBinding } from '../lib/cloudflareEnv';
 import type { GatewayProps } from './resource-gateway';
 
 interface ContainerBridgeApi {
@@ -84,6 +85,7 @@ export class OjsContainer extends DurableObject<Env> {
   }
 
   private buildRuntimeEnv(internalSecret: string): Record<string, string> {
+    const hd = getHyperdriveBinding(this.env, 'HYPERDRIVE');
     const containerEnv: Record<string, string> = {
       CF_BINDINGS_MODE: 'gateway',
       CF_BINDINGS_GATEWAY_URL: 'http://cf-bindings.internal',
@@ -97,10 +99,10 @@ export class OjsContainer extends DurableObject<Env> {
       OJS_DB_PORT: this.readSecretString('OJS_DB_PORT') ?? '3306',
       OJS_DB_NAME:
         this.readSecretString('OJS_DB_NAME') ??
-        this.env.HYPERDRIVE?.database ??
+        hd?.database ??
         'vzjournal_ojs',
       OJS_DB_USER:
-        this.readSecretString('OJS_DB_USER') ?? this.env.HYPERDRIVE?.user ?? 'ojs',
+        this.readSecretString('OJS_DB_USER') ?? hd?.user ?? 'ojs',
       OJS_DB_PASSWORD: this.readSecretString('OJS_DB_PASSWORD') ?? '',
       OJS_DB_SSL: this.readSecretString('OJS_DB_SSL') ?? 'true',
       OJS_INSTALLED: this.readSecretString('OJS_INSTALLED') ?? 'On',

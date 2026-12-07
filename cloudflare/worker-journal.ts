@@ -5,6 +5,7 @@ declare global {
     readonly default: Cache;
   }
 }
+import { getHyperdriveBinding } from '../lib/cloudflareEnv';
 import { resolveJournalHost } from '../lib/hostRouter';
 import { countPendingOjsJobs } from '../lib/ojsHyperdriveRepo';
 import { ensurePortalD1Schema } from '../lib/portalD1Repo';
@@ -282,7 +283,7 @@ export default {
    * Only enqueues a container job run when background OJS work actually exists.
    */
   async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
-    const pendingJobs = await countPendingOjsJobs(env.HYPERDRIVE_FRESH);
+    const pendingJobs = await countPendingOjsJobs(getHyperdriveBinding(env, 'HYPERDRIVE_FRESH'));
     console.log(
       JSON.stringify({
         message: 'smart_cron_checked_ojs_jobs',

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getCloudflareEnv } from '@/lib/cloudflareEnv';
+import { getCloudflareEnv, getHyperdriveBinding } from '@/lib/cloudflareEnv';
 import { fetchLiveOjsJournals } from '@/lib/ojsHyperdriveRepo';
 import { getPortalFlagshipJournals } from '@/lib/portalD1Repo';
 
@@ -7,7 +7,10 @@ export async function GET() {
   const env = getCloudflareEnv();
   const [portalJournals, liveOjs] = await Promise.all([
     getPortalFlagshipJournals(env.JOURNAL_PORTAL_DB),
-    fetchLiveOjsJournals(env.HYPERDRIVE, env.APP_OJS_URL ?? 'https://ojs.journal.vz.gay'),
+    fetchLiveOjsJournals(
+      getHyperdriveBinding(env, 'HYPERDRIVE'),
+      env.APP_OJS_URL ?? 'https://ojs.journal.vz.gay',
+    ),
   ]);
 
   // Enrich portal journal definitions with live MySQL article counts if matching slug exists in OJS

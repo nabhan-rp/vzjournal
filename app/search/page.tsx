@@ -1,6 +1,6 @@
 import React from 'react';
 import { OpenDoiExplorerView } from '@/components/OpenDoiExplorerView';
-import { getCloudflareEnv } from '@/lib/cloudflareEnv';
+import { getCloudflareEnv, getHyperdriveBinding } from '@/lib/cloudflareEnv';
 import { executeFederatedScholarlySearch } from '@/lib/openDoiSearch';
 
 export default async function SearchPage({
@@ -16,7 +16,7 @@ export default async function SearchPage({
   const initialData = await executeFederatedScholarlySearch({
     query,
     page: 1,
-    hyperdrive: env.HYPERDRIVE,
+    hyperdrive: getHyperdriveBinding(env, 'HYPERDRIVE'),
     kv: env.JOURNAL_KV,
     ojsBaseUrl: env.APP_OJS_URL ?? 'https://ojs.journal.vz.gay',
   });
