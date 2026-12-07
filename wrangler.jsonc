@@ -1,0 +1,171 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vzjournal",
+  "main": "./cloudflare/worker-journal.ts",
+  "compatibility_date": "2026-12-07",
+  "compatibility_flags": ["nodejs_compat"],
+  "upload_source_maps": true,
+
+  // Unified Multi-Host Custom Routes (1 Monorepo · 1 Worker for Portal & OJS Engine)
+  "routes": [
+    { "pattern": "journal.vz.gay/*", "zone_name": "vz.gay" },
+    { "pattern": "jurnal.vz.gay/*", "zone_name": "vz.gay" },
+    { "pattern": "ojs.journal.vz.gay/*", "zone_name": "vz.gay" },
+    { "pattern": "ojs.jurnal.vz.gay/*", "zone_name": "vz.gay" }
+  ],
+
+  // Regional Database Optimization for Arenhost Indonesia MySQL:
+  // Smart Placement automatically places Worker execution close to the Indonesian MySQL backend.
+  // Alternatively, explicit Jakarta AWS region hint can be used: { "region": "aws:ap-southeast-3" }
+  "placement": {
+    "mode": "smart"
+  },
+
+  // Cloudflare Containers: FrankenPHP + PHP 8.3 + OJS 3.6.0.0 (Scale-to-Zero!)
+  // `basic` (1 GiB RAM, 4 GB disk) gives generous headroom for OJS 3.6 editorial Vue dashboard,
+  // JATS/XML parsing, and Crossref DOI deposits while sleeping after 120s of inactivity.
+  "containers": [
+    {
+      "class_name": "OjsContainer",
+      "image": "./Dockerfile",
+      "instance_type": "basic",
+      "max_instances": 5
+    }
+  ],
+
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "OJS_CONTAINER",
+        "class_name": "OjsContainer"
+      }
+    ]
+  },
+
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["OjsContainer"]
+    }
+  ],
+
+  // Cloudflare Hyperdrive -> Arenhost cPanel MySQL (shared WHM account with wonderplace)
+  // 1) HYPERDRIVE: Edge query caching enabled (60s) for instant journal/issue/article reads on journal.vz.gay
+  // 2) HYPERDRIVE_FRESH: Query caching disabled for fresh Smart Cron `jobs` checks & live editorial status
+  // Create via:
+  //   npx wrangler hyperdrive create vzjournal-mysql --connection-string="mysql://USER:PASS@HOST:3306/DB"
+  //   npx wrangler hyperdrive create vzjournal-mysql-fresh --connection-string="mysql://USER:PASS@HOST:3306/DB" --caching-disabled
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "00000000000040008000000000000001",
+      "localConnectionString": "mysql://ojs:ojs@127.0.0.1:3306/vzjournal_ojs"
+    },
+    {
+      "binding": "HYPERDRIVE_FRESH",
+      "id": "00000000000040008000000000000002",
+      "localConnectionString": "mysql://ojs:ojs@127.0.0.1:3306/vzjournal_ojs"
+    }
+  ],
+
+  // Pure Serverless Cloudflare D1 Database dedicated to VZ Journal Portal Studio features
+  // (Call for Papers, Research Shelf, AI Literature Matrices, Preprints & Open Datasets)
+  "d1_databases": [
+    {
+      "binding": "JOURNAL_PORTAL_DB",
+      "database_name": "vzjournal-portal-db",
+      "database_id": "00000000-0000-4000-8000-000000000003",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Dual-zone R2 Storage: `public/*` (covers, assets, OA galleys) & `private/*` (OJS `files_dir` manuscripts)
+  "r2_buckets": [
+    {
+      "binding": "JOURNAL_R2",
+      "bucket_name": "vzjournal-assets",
+      "preview_bucket_name": "vzjournal-assets"
+    }
+  ],
+
+  // Stateless OJS PHP Sessions (`ojs:sess:*`), Application Cache, & Open DOI Metadata Cache
+  "kv_namespaces": [
+    {
+      "binding": "JOURNAL_KV",
+      "id": "00000000000040008000000000000004"
+    }
+  ],
+
+  // Cloudflare Queues for asynchronous OJS job execution, DOI shortlink generation & index sync
+  "queues": {
+    "producers": [
+      {
+        "binding": "JOURNAL_QUEUE",
+        "queue": "vzjournal-jobs"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "vzjournal-jobs",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5
+      }
+    ]
+  },
+
+  // Cloudflare Workers AI for Literature Matrix Synthesis, Pre-Submission IMRaD Checker & Paper Q&A
+  "ai": {
+    "binding": "AI"
+  },
+
+  // Worker-to-Worker Service Bindings across the vz.gay ecosystem (same Cloudflare account)
+  "services": [
+    { "binding": "VZLIBRARY_SERVICE", "service": "vzlibrary" },
+    { "binding": "VZDESK_SERVICE", "service": "vzdesk" },
+    { "binding": "VZBUILDER_SERVICE", "service": "vzbuilder" },
+    { "binding": "VZLINKS_SERVICE", "service": "vzmail" }
+  ],
+
+  "vars": {
+    "APP_PORTAL_URL": "https://journal.vz.gay",
+    "APP_PORTAL_ALIAS": "jurnal.vz.gay",
+    "APP_OJS_URL": "https://ojs.journal.vz.gay",
+    "APP_OJS_ALIAS": "ojs.jurnal.vz.gay",
+    "CONTAINER_SLEEP_AFTER_SECONDS": "120",
+    "GUEST_CACHE_TTL_SECONDS": "45",
+    "AUTH0_DOMAIN": "accounts.vz.gay",
+    "AUTH0_CLIENT_ID": "bhUmdBGTt9Tw39USPrbjhmnfR2f0zaJt",
+    "AUTH0_BUTTON_LABEL": "Continue with VZ Account",
+    "VZ_LIBRARY_ORIGIN": "https://library.vz.gay",
+    "VZ_SCIENCE_ORIGIN": "https://science.vz.gay",
+    "VZ_DESK_ORIGIN": "https://desk.vz.gay",
+    "VZ_FORUM_ORIGIN": "https://forum.vz.gay",
+    "VZ_LINKS_ORIGIN": "https://links.vz.gay",
+    "VZ_SHORTLINK_DOMAIN": "imy.li",
+    "COMPANY_NAME": "PT Galeri Langkah Bahagia Yuwana",
+    "COMPANY_BRAND": "galbay",
+    "WORKERS_AI_FAST_MODEL": "@cf/meta/llama-3.1-8b-instruct-fast",
+    "WORKERS_AI_REASONING_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+  },
+
+  // Smart Cron Trigger: checks MySQL `jobs` table via HYPERDRIVE_FRESH without waking PHP Container if idle
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
+
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true,
+      "persist": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.2,
+      "persist": true
+    }
+  }
+}

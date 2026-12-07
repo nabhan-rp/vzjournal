@@ -1,0 +1,36 @@
+{
+	auto_https off
+	admin off
+	frankenphp
+	order php_server before file_server
+}
+
+:8080 {
+	root * /app/ojs
+	encode zstd gzip
+
+	# Block direct HTTP access to sensitive OJS configuration & internal directories
+	@blocked {
+		path /config.inc.php /config.TEMPLATE.inc.php /.git* /serverless/* /dbscripts/* /tools/* /cache/*
+	}
+	respond @blocked 403
+
+	# Route static theme/JS/CSS build assets directly if present on container disk
+	@static {
+		file
+		path *.css *.js *.mjs *.svg *.png *.jpg *.jpeg *.webp *.avif *.ico *.woff *.woff2 *.ttf
+	}
+	handle @static {
+		header Cache-Control "public, max-age=86400"
+		file_server
+	}
+
+	# Route all OJS RESTful URLs & internal Cloudflare container hooks through serverless entrypoint
+	rewrite * /serverless/entrypoint.php
+	php_server
+
+	header {
+		-Server
+		-X-Powered-By
+	}
+}

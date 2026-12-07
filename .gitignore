@@ -1,26 +1,39 @@
-/config.inc.php
-.claude
-./build
-temp
-/files
-/plugins/paymethod/paypal/vendor/
-.htaccess
-.project
-.buildpath
-.settings
+# Local offline references (never committed to git)
+_references/
+
+# Node & build artifacts
+node_modules/
+dist/
+.vinext/
+.open-next/
+.next/
+.wrangler/
+.cache/
+
+# Environment & Cloudflare local secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+
+# OJS runtime & generated artifacts
+ojs/config.inc.php
+ojs/files/
+ojs/node_modules/
+ojs/cache/*.php
+ojs/cache/*.html
+ojs/cache/opcache/
+ojs/cache/t_compile/*.php
+ojs/cache/t_cache/*
+ojs/js/build/
+ojs/js/build.js
+ojs/js/build_frontend.js
+ojs/styles/build.css
+ojs/styles/build_frontend.css
+
+# IDE & OS
 .DS_Store
-.php_cs.cache
-.php-cs-fixer.cache
-node_modules
-js/build/
-js/build.js
-js/build_frontend.js
-js/hot-updates
-styles/build.css
-styles/build_frontend.css 
-cypress.env.json
-cypress/logs/
-cypress/screenshots/
-.phpunit.result.cache
-/plugins/themes/default/js/lib/swiper/
-registry/uiLocaleKeysBackend.json
+.claude/
+*.log
+*.tsbuildinfo
