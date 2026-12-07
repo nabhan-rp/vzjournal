@@ -1,0 +1,42 @@
+# Ignore local tooling, git metadata, references, and root Next/vinext build artifacts
+# so the OJS 3.6 FrankenPHP container build context stays lean and fast.
+.git
+.gitignore
+.gitmodules
+_references
+node_modules
+dist
+.vinext
+.wrangler
+.dev.vars
+.env
+.env.*
+app
+components
+lib
+cloudflare
+migrations
+public
+scripts
+middleware.ts
+next-env.d.ts
+package.json
+package-lock.json
+tsconfig.json
+tsconfig.tsbuildinfo
+vite.config.ts
+worker-configuration.d.ts
+wrangler.jsonc
+README.md
+
+# Ignore nested OJS dev/cache artifacts
+ojs/node_modules
+ojs/plugins/themes/eidos/node_modules
+ojs/files
+ojs/cache/*.php
+ojs/cache/*.html
+ojs/cache/opcache/*
+ojs/cache/t_compile/*
+ojs/cache/t_cache/*
+ojs/cypress
+ojs/.git

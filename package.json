@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite build && vite preview",
     "cf:types": "wrangler types",
-    "cf:deploy": "vite build && wrangler deploy",
+    "cf:build": "node scripts/prepare-ojs.mjs && vite build",
+    "cf:deploy": "node scripts/prepare-ojs.mjs && vite build && wrangler deploy",
     "cf:dry-run": "vite build && wrangler deploy --dry-run",
     "typecheck": "tsc --noEmit",
     "ojs:submodules": "git submodule update --init --recursive --depth 1"

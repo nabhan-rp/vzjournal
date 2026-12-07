@@ -39,9 +39,17 @@ Configured in [`wrangler.jsonc`](./wrangler.jsonc) and [`cloudflare/worker-journ
 
 ### 1. Initialize OJS 3.6 Submodules & Install Dependencies
 
+Cloudflare **Workers Builds** does **not** clone Git submodules recursively by default, so submodules must be initialized before `wrangler deploy` packages the `Dockerfile`:
+
+- **Automatic (Both Local & Workers Builds):** Use `npm run cf:build` (or `npm run cf:deploy`), which runs [`scripts/prepare-ojs.mjs`](./scripts/prepare-ojs.mjs) to fetch the 19 public OJS 3.6 submodules only when `ojs/lib/pkp` is missing, then compiles the `vinext` portal.
+- **In Cloudflare Dashboard → Workers & Pages → `vzjournal` → Settings → Builds:**
+  - **Build command:** `npm run cf:build`
+  - **Deploy command:** `npx wrangler deploy`
+- **Local Manual Setup:**
+
 ```bash
 npm install
-npm run ojs:submodules
+npm run ojs:submodules   # Only needed once on your local machine before running Docker/deploy
 ```
 
 ### 2. Enable Remote MySQL on Arenhost cPanel (`wonderplace` WHM Account)

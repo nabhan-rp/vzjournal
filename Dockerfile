@@ -1,7 +1,28 @@
 # syntax=docker/dockerfile:1
 
 # ==============================================================================
-# VZ Journal — OJS 3.6.0.0 on FrankenPHP (Cloudflare Containers Scale-to-Zero)
+# Stage 1: Build OJS 3.6.0.0 Frontend & Editorial Vue Assets
+# (Skipped gracefully if ojs/lib/pkp submodules were not checked out yet)
+# ==============================================================================
+FROM node:22-alpine AS ojs-assets
+
+WORKDIR /build/ojs
+COPY ojs/ /build/ojs/
+
+ENV CYPRESS_INSTALL_BINARY=0
+ENV HUSKY=0
+
+RUN if [ -f /build/ojs/lib/pkp/includes/bootstrap.php ] && [ -f /build/ojs/package.json ]; then \
+      npm ci --ignore-scripts && \
+      npm run postinstall && \
+      npm run build && \
+      rm -rf /build/ojs/node_modules /build/ojs/plugins/themes/eidos/node_modules; \
+    else \
+      echo "Skipping OJS Vite asset build: submodules not present in build context."; \
+    fi
+
+# ==============================================================================
+# Stage 2: VZ Journal — OJS 3.6.0.0 on FrankenPHP (Cloudflare Containers)
 # ==============================================================================
 FROM dunglas/frankenphp:1-php8.3-alpine AS base
 
@@ -42,16 +63,18 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /app/ojs
 
-# Copy OJS 3.6 source (ensure `npm run ojs:submodules` was run prior to container build)
-COPY ojs/ /app/ojs/
+# Copy OJS 3.6 source + compiled frontend/editorial JS & CSS assets from Stage 1
+COPY --from=ojs-assets /build/ojs/ /app/ojs/
 
-# Install Composer vendor packages in lib/pkp & active plugins when composer.json is present
+# Install Composer vendor packages in lib/pkp & any active OJS plugins with composer.json
 RUN if [ -f /app/ojs/lib/pkp/composer.json ]; then \
       composer --working-dir=/app/ojs/lib/pkp install --no-dev --no-interaction --prefer-dist --optimize-autoloader; \
     fi && \
-    if [ -f /app/ojs/plugins/generic/citationStyleLanguage/composer.json ]; then \
-      composer --working-dir=/app/ojs/plugins/generic/citationStyleLanguage install --no-dev --no-interaction --prefer-dist --optimize-autoloader; \
-    fi && \
+    for cfile in /app/ojs/plugins/*/*/composer.json /app/ojs/plugins/*/*/classes/*/composer.json; do \
+      if [ -f "$cfile" ]; then \
+        composer --working-dir="$(dirname "$cfile")" install --no-dev --no-interaction --prefer-dist --optimize-autoloader || true; \
+      fi; \
+    done && \
     rm -f /usr/bin/composer
 
 COPY Caddyfile /etc/caddy/Caddyfile
