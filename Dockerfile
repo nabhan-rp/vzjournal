@@ -79,6 +79,10 @@ RUN if [ -f /app/ojs/lib/pkp/composer.json ]; then \
 
 COPY Caddyfile /etc/caddy/Caddyfile
 
+# Zero-secret sendmail shim for OJS 3.6 -> ResourceGateway -> Brevo API
+RUN printf '#!/bin/sh\nexec /usr/local/bin/php /app/ojs/serverless/sendmail-bridge.php "$@"\n' > /usr/local/bin/vz-sendmail && \
+    chmod 0755 /usr/local/bin/vz-sendmail
+
 # Prepare writable ephemeral cache & scratch directories inside container
 RUN mkdir -p /app/ojs/cache/opcache /app/ojs/cache/t_compile /app/ojs/cache/t_cache \
     /app/ojs/cache/t_config /app/ojs/public /tmp/vzr2-cache /tmp/ojs-sessions && \

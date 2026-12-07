@@ -29,6 +29,27 @@ final class ConfigGenerator
         $dbPass = str_replace('"', '\"', (string) (getenv('OJS_DB_PASSWORD') ?: ''));
         $dbSsl = in_array(strtolower((string) (getenv('OJS_DB_SSL') ?: 'false')), ['1', 'true', 'on', 'yes'], true) ? 'On' : 'Off';
 
+        $emailEnabled = in_array(strtolower((string) (getenv('OJS_EMAIL_ENABLED') ?: 'false')), ['1', 'true', 'on', 'yes'], true);
+        $emailFrom = (string) (getenv('OJS_EMAIL_FROM') ?: 'noreply@imy.li');
+        $emailConfigBlock = $emailEnabled
+            ? <<<EMAIL
+[email]
+default = sendmail
+sendmail_path = "/usr/local/bin/vz-sendmail -t"
+allow_envelope_sender = On
+default_envelope_sender = "{$emailFrom}"
+force_default_envelope_sender = On
+force_dmarc_compliant_from = On
+require_validation = Off
+validation_timeout = 14
+EMAIL
+            : <<<EMAIL
+[email]
+default = log
+require_validation = Off
+validation_timeout = 14
+EMAIL;
+
         $allowedHosts = json_encode([
             'ojs.journal.vz.gay',
             'ojs.jurnal.vz.gay',
@@ -106,10 +127,7 @@ reset_seconds = 7200
 allow_plugin_install = off
 filter_galley_html = On
 
-[email]
-default = log
-require_validation = Off
-validation_timeout = 14
+{$emailConfigBlock}
 
 [search]
 driver = database

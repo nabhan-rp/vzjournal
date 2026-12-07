@@ -143,6 +143,8 @@
     "VZ_FORUM_ORIGIN": "https://forum.vz.gay",
     "VZ_LINKS_ORIGIN": "https://links.vz.gay",
     "VZ_SHORTLINK_DOMAIN": "imy.li",
+    "OJS_EMAIL_FROM": "noreply@imy.li",
+    "OJS_EMAIL_FROM_NAME": "VZ Journal",
     "COMPANY_NAME": "PT Galeri Langkah Bahagia Yuwana",
     "COMPANY_BRAND": "galbay",
     "WORKERS_AI_FAST_MODEL": "@cf/meta/llama-3.1-8b-instruct-fast",

@@ -5,12 +5,98 @@ export interface GatewayProps {
   internalSecret?: string;
 }
 
+type AddressInput = string | { email: string; name?: string };
+
+interface ParsedAddress {
+  email: string;
+  name?: string;
+}
+
+interface EmailAttachmentPayload {
+  name: string;
+  content: string;
+}
+
 interface EmailSendPayload {
-  from: string;
-  to: string[];
+  from?: AddressInput;
+  fromName?: string;
+  to: AddressInput[];
+  cc?: AddressInput[];
+  bcc?: AddressInput[];
+  replyTo?: AddressInput;
   subject: string;
   text?: string;
   html?: string;
+  messageId?: string;
+  attachments?: EmailAttachmentPayload[];
+}
+
+type BrevoKeyFormatStatus = 'v3_ready' | 'mcp_base64_extracted' | 'mcp_token_warning' | 'missing';
+
+function inspectBrevoApiKey(raw?: unknown): {
+  apiKey: string | null;
+  keyFormat: BrevoKeyFormatStatus;
+} {
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  if (!trimmed) {
+    return { apiKey: null, keyFormat: 'missing' };
+  }
+  if (trimmed.startsWith('xkeysib-')) {
+    return { apiKey: trimmed, keyFormat: 'v3_ready' };
+  }
+  // Brevo MCP tokens are frequently Base64-encoded JSON (`eyJ...==`). Extract embedded `xkeysib-` safely.
+  if (trimmed.startsWith('eyJ') || trimmed.endsWith('=')) {
+    try {
+      const normalized = trimmed.replace(/-/g, '+').replace(/_/g, '/');
+      const decoded = atob(normalized);
+      const parsed = JSON.parse(decoded) as Record<string, unknown>;
+      const candidateKeys = [parsed?.api_key, parsed?.apiKey, parsed?.key, parsed?.v3_api_key];
+      for (const candidate of candidateKeys) {
+        if (typeof candidate === 'string' && candidate.trim().startsWith('xkeysib-')) {
+          return {
+            apiKey: candidate.trim(),
+            keyFormat: 'mcp_base64_extracted',
+          };
+        }
+      }
+      return { apiKey: trimmed, keyFormat: 'mcp_token_warning' };
+    } catch {
+      // Fallback to raw trimmed value below
+    }
+  }
+  return { apiKey: trimmed, keyFormat: 'v3_ready' };
+}
+
+function parseAddress(input?: AddressInput | null): ParsedAddress | null {
+  if (!input) return null;
+  if (typeof input === 'object') {
+    const email = (input.email ?? '').trim();
+    if (!email || !email.includes('@')) return null;
+    const name = input.name?.trim();
+    return name ? { email, name } : { email };
+  }
+  const raw = input.trim();
+  if (!raw) return null;
+  const angleMatch = raw.match(/^(.*)<([^<>@\s]+@[^<>@\s]+)>$/);
+  if (angleMatch) {
+    const rawName = angleMatch[1].trim().replace(/^["']|["']$/g, '').trim();
+    const email = angleMatch[2].trim();
+    return rawName ? { email, name: rawName } : { email };
+  }
+  if (raw.includes('@')) {
+    return { email: raw };
+  }
+  return null;
+}
+
+function parseAddressList(list?: AddressInput[]): ParsedAddress[] {
+  if (!Array.isArray(list)) return [];
+  const parsed: ParsedAddress[] = [];
+  for (const item of list) {
+    const addr = parseAddress(item);
+    if (addr) parsed.push(addr);
+  }
+  return parsed;
 }
 
 /**
@@ -153,11 +239,121 @@ export class ResourceGateway extends WorkerEntrypoint<Env, GatewayProps> {
         return Response.json({ success: true });
       }
 
-      // --- 4. Transactional Email Dispatch (Resend API if configured) ---
+      // --- 4. Transactional Email Dispatch (Brevo v3 API matching vzmail, or Resend fallback) ---
       if (path === '/email/send' && request.method === 'POST') {
         const payload = (await request.json()) as EmailSendPayload;
-        const resendKey = (this.env as unknown as Record<string, unknown>).RESEND_API_KEY;
+        const envRecord = this.env as unknown as Record<string, unknown>;
+        const brevoInfo = inspectBrevoApiKey(envRecord.BREVO_API_KEY);
+        const toList = parseAddressList(payload.to);
+
+        if (toList.length === 0) {
+          return Response.json(
+            { success: false, error: 'Missing valid recipient address (`to`).' },
+            { status: 400 },
+          );
+        }
+
+        if (brevoInfo.apiKey) {
+          const verifiedFromEmail =
+            (typeof envRecord.OJS_EMAIL_FROM === 'string' && envRecord.OJS_EMAIL_FROM.trim()) ||
+            'noreply@imy.li';
+          const defaultFromName =
+            (typeof envRecord.OJS_EMAIL_FROM_NAME === 'string' &&
+              envRecord.OJS_EMAIL_FROM_NAME.trim()) ||
+            'VZ Journal';
+
+          const parsedPayloadFrom = parseAddress(payload.from);
+          const senderName =
+            payload.fromName?.trim() || parsedPayloadFrom?.name || defaultFromName;
+
+          const parsedReplyTo =
+            parseAddress(payload.replyTo) ??
+            (parsedPayloadFrom &&
+            parsedPayloadFrom.email.toLowerCase() !== verifiedFromEmail.toLowerCase()
+              ? parsedPayloadFrom
+              : null);
+
+          const ccList = parseAddressList(payload.cc);
+          const bccList = parseAddressList(payload.bcc);
+          const textContent = payload.text?.trim() || '';
+          const htmlContent = payload.html?.trim() || '';
+
+          const brevoBody: Record<string, unknown> = {
+            sender: {
+              name: senderName,
+              email: verifiedFromEmail,
+            },
+            to: toList,
+            subject: payload.subject || '(No Subject)',
+            textContent: textContent || (htmlContent ? undefined : '(No content)'),
+          };
+
+          if (htmlContent) {
+            brevoBody.htmlContent = htmlContent;
+          }
+          if (!brevoBody.textContent && !brevoBody.htmlContent) {
+            brevoBody.textContent = '(No content)';
+          }
+          if (ccList.length > 0) {
+            brevoBody.cc = ccList;
+          }
+          if (bccList.length > 0) {
+            brevoBody.bcc = bccList;
+          }
+          if (parsedReplyTo) {
+            brevoBody.replyTo = parsedReplyTo;
+          }
+          if (payload.messageId?.trim()) {
+            brevoBody.headers = { 'Message-ID': payload.messageId.trim() };
+          }
+          if (Array.isArray(payload.attachments) && payload.attachments.length > 0) {
+            brevoBody.attachment = payload.attachments
+              .filter((att) => att?.name && att?.content)
+              .map((att) => ({
+                name: att.name,
+                content: att.content,
+              }));
+          }
+
+          const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'api-key': brevoInfo.apiKey,
+            },
+            body: JSON.stringify(brevoBody),
+          });
+
+          if (!res.ok) {
+            const errBody = (await res.json().catch(() => null)) as {
+              message?: string;
+              code?: string;
+            } | null;
+            const errorMsg =
+              (res.status === 401 || res.status === 403) &&
+              brevoInfo.keyFormat === 'mcp_token_warning'
+                ? `Brevo rejected auth (HTTP ${res.status}): BREVO_API_KEY appears to be an MCP token rather than a v3 API key (xkeysib-...).`
+                : errBody?.message || `Brevo API rejected email (HTTP ${res.status}).`;
+
+            console.error(
+              JSON.stringify({
+                message: 'ojs_email_brevo_error',
+                status: res.status,
+                error: errorMsg,
+              }),
+            );
+            return Response.json(
+              { success: false, status: res.status, provider: 'brevo', error: errorMsg },
+              { status: res.status },
+            );
+          }
+
+          return Response.json({ success: true, status: res.status, provider: 'brevo' });
+        }
+
+        const resendKey = envRecord.RESEND_API_KEY;
         if (typeof resendKey === 'string' && resendKey.length > 0) {
+          const parsedFrom = parseAddress(payload.from);
           const res = await fetch('https://api.resend.com/emails', {
             method: 'POST',
             headers: {
@@ -165,19 +361,23 @@ export class ResourceGateway extends WorkerEntrypoint<Env, GatewayProps> {
               'Content-Type': 'application/json',
             },
             body: JSON.stringify({
-              from: payload.from || 'VZ Journal <noreply@journal.vz.gay>',
-              to: payload.to,
+              from: parsedFrom
+                ? parsedFrom.name
+                  ? `${parsedFrom.name} <${parsedFrom.email}>`
+                  : parsedFrom.email
+                : 'VZ Journal <noreply@journal.vz.gay>',
+              to: toList.map((a) => a.email),
               subject: payload.subject,
               text: payload.text,
               html: payload.html,
             }),
           });
-          return Response.json({ success: res.ok, status: res.status });
+          return Response.json({ success: res.ok, status: res.status, provider: 'resend' });
         }
         console.log(
           JSON.stringify({
             message: 'ojs_email_logged',
-            to: payload.to,
+            to: toList.map((a) => a.email),
             subject: payload.subject,
           }),
         );

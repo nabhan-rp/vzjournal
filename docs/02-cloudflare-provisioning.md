@@ -130,9 +130,14 @@ npx wrangler secret put OJS_API_KEY_SECRET # string acak 32+ karakter
 npx wrangler secret put AUTH0_CLIENT_SECRET
 npx wrangler secret put VZ_ECOSYSTEM_API_KEY
 
-# Opsional: untuk pengiriman email transaksional OJS via Resend tanpa SMTP
-npx wrangler secret put RESEND_API_KEY
+# Notifikasi Email Transaksional OJS 3.6 via Brevo API v3 (`xkeysib-...`, sama dengan layanan `vzmail`)
+# Bisa diisi via Web UI (Workers & Pages -> vzjournal -> Settings -> Variables and Secrets -> Add -> Secret)
+# atau via CLI di bawah ini. Begitu BREVO_API_KEY aktif, OJS otomatis beralih dari mode `log`
+# ke bridge sendmail -> ResourceGateway -> Brevo API v3.
+npx wrangler secret put BREVO_API_KEY
 ```
+
+> **Pengaturan Alamat Pengirim Email (`OJS_EMAIL_FROM`):** Secara default, [`wrangler.jsonc`](../wrangler.jsonc) memakai `OJS_EMAIL_FROM="noreply@imy.li"` dan `OJS_EMAIL_FROM_NAME="VZ Journal"` (mengikuti domain terverifikasi di Brevo yang digunakan oleh layanan `vzmail` agar lolos SPF/DKIM/DMARC). Jika kelak domain `vz.gay` atau `journal.vz.gay` sudah terverifikasi di akun Brevo Anda, cukup ubah nilai `OJS_EMAIL_FROM` di `wrangler.jsonc` atau tambahkan sebagai variable di Dashboard Cloudflare.
 
 ### Catatan Khusus Instalasi Pertama OJS: `OJS_INSTALLED`
 

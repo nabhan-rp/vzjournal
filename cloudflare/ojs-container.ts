@@ -86,6 +86,9 @@ export class OjsContainer extends DurableObject<Env> {
 
   private buildRuntimeEnv(internalSecret: string): Record<string, string> {
     const hd = getHyperdriveBinding(this.env, 'HYPERDRIVE');
+    const hasEmailProvider = Boolean(
+      this.readSecretString('BREVO_API_KEY') ?? this.readSecretString('RESEND_API_KEY'),
+    );
     const containerEnv: Record<string, string> = {
       CF_BINDINGS_MODE: 'gateway',
       CF_BINDINGS_GATEWAY_URL: 'http://cf-bindings.internal',
@@ -95,6 +98,15 @@ export class OjsContainer extends DurableObject<Env> {
       AUTH0_DOMAIN: this.env.AUTH0_DOMAIN ?? 'accounts.vz.gay',
       AUTH0_CLIENT_ID: this.env.AUTH0_CLIENT_ID ?? '',
       AUTH0_BUTTON_LABEL: this.env.AUTH0_BUTTON_LABEL ?? 'Continue with VZ Account',
+      OJS_EMAIL_ENABLED: hasEmailProvider ? 'true' : 'false',
+      OJS_EMAIL_FROM:
+        this.readSecretString('OJS_EMAIL_FROM') ??
+        this.env.OJS_EMAIL_FROM ??
+        'noreply@imy.li',
+      OJS_EMAIL_FROM_NAME:
+        this.readSecretString('OJS_EMAIL_FROM_NAME') ??
+        this.env.OJS_EMAIL_FROM_NAME ??
+        'VZ Journal',
       OJS_DB_HOST: this.readSecretString('OJS_DB_HOST') ?? '127.0.0.1',
       OJS_DB_PORT: this.readSecretString('OJS_DB_PORT') ?? '3306',
       OJS_DB_NAME:

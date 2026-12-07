@@ -210,7 +210,19 @@ final class CloudflareBindingsClient
     }
 
     /**
-     * @param array{from: string, to: array<int, string>, subject: string, text?: string, html?: string} $payload
+     * @param array{
+     *   from?: string,
+     *   fromName?: string,
+     *   to: array<int, string>,
+     *   cc?: array<int, string>,
+     *   bcc?: array<int, string>,
+     *   replyTo?: string,
+     *   subject: string,
+     *   text?: string,
+     *   html?: string,
+     *   messageId?: string,
+     *   attachments?: array<int, array{name: string, content: string}>
+     * } $payload
      */
     public function sendEmail(array $payload): bool
     {
