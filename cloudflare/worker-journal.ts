@@ -205,6 +205,18 @@ async function handleOjsEngineTraffic(
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const incomingUrl = new URL(request.url);
+
+    // Block internal repo `/docs` paths from ever being served or indexed on live subdomains
+    if (incomingUrl.pathname === '/docs' || incomingUrl.pathname.startsWith('/docs/')) {
+      return new Response('Not Found', {
+        status: 404,
+        headers: {
+          'X-Robots-Tag': 'noindex, nofollow, noarchive',
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
+
     const rawHost =
       request.headers.get('x-vz-original-host') ||
       request.headers.get('x-forwarded-host') ||

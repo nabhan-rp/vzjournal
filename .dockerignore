@@ -4,6 +4,7 @@
 .gitignore
 .gitmodules
 _references
+docs
 node_modules
 dist
 .vinext

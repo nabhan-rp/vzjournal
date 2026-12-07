@@ -11,7 +11,7 @@
 
 	# Block direct HTTP access to sensitive OJS configuration & internal directories
 	@blocked {
-		path /config.inc.php /config.TEMPLATE.inc.php /.git* /serverless/* /dbscripts/* /tools/* /cache/*
+		path /config.inc.php /config.TEMPLATE.inc.php /.git* /serverless/* /dbscripts/* /tools/* /cache/* /docs /docs/*
 	}
 	respond @blocked 403
 

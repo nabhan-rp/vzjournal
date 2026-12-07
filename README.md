@@ -108,3 +108,9 @@ npm run typecheck  # Runs strict TypeScript validation
 npm run build      # Compiles RSC, SSR, Client & Worker bundles
 npm run cf:deploy  # Builds & deploys Worker + FrankenPHP OJS Container to Cloudflare
 ```
+
+---
+
+## Full Internal Documentation (`/docs`)
+
+Complete step-by-step guides (from Arenhost MySQL setup to OJS 3.6 web installer, theme/SSO activation, DNS, and troubleshooting) live inside [`/docs`](./docs/README.md). These files are excluded from container builds and blocked (`404`/`403` + `noindex`) on all live subdomains so they remain repository-only.

@@ -12,6 +12,19 @@ const AI_CRAWLER_ALIASES: Record<string, string> = {
 export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
+  if (pathname === '/docs' || pathname.startsWith('/docs/')) {
+    return NextResponse.json(
+      { ok: false, error: 'Not Found' },
+      {
+        status: 404,
+        headers: {
+          'X-Robots-Tag': 'noindex, nofollow, noarchive',
+          'Cache-Control': 'no-store',
+        },
+      },
+    );
+  }
+
   if (
     pathname.startsWith('/_next') ||
     pathname.startsWith('/assets') ||
