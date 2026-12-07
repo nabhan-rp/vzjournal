@@ -51,16 +51,34 @@ npx wrangler queues create vzjournal-jobs
 ```
 
 ### 5. Dual Cloudflare Hyperdrive (`HYPERDRIVE` & `HYPERDRIVE_FRESH`)
+
+#### Opsi A — Lewat Web UI Cloudflare Dashboard (2026 UI)
+1. Buka **Cloudflare Dashboard → Storage & Databases (atau Compute) → Hyperdrive → Create configuration**.
+2. Pada langkah **Connection Type**, pastikan memilih **`Connect to public database`** *(**JANGAN** pilih `Connect to private database` yang mengarah ke `Cloudflare Workers VPC` / `Cloudflare Access`, karena MySQL shared cPanel Arenhost diakses melalui port publik `3306` dengan Remote MySQL `%`, bukan daemon `cloudflared` tunnel)*.
+3. Buat **2 konfigurasi Hyperdrive** berikut:
+   - **Konfigurasi 1 (`vzjournal-mysql` — Portal Read Pool):**
+     - **Configuration name:** `vzjournal-mysql`
+     - **Database / Scheme:** `MySQL`
+     - **Host:** `karya.kreasi.org` · **Port:** `3306`
+     - **Database name:** `jajanserver_vzjournal_db` · **User:** `jajanserver_vzjournalgay` · **Password:** *(password DB Anda)*
+     - **Query caching:** **Enabled** (default `60s`)
+   - **Konfigurasi 2 (`vzjournal-mysql-fresh` — Cron Queue Checker):**
+     - **Configuration name:** `vzjournal-mysql-fresh`
+     - Detail koneksi MySQL sama persis seperti di atas.
+     - **Query caching:** **Disabled / Off** (agar pengecekan tabel `jobs` oleh Cron setiap 5 menit selalu membaca status real-time).
+4. **Cara mengambil ID Hyperdrive di Web UI baru:** Berbeda dengan KV atau D1 yang memiliki tombol salin ID langsung, GUI Hyperdrive terbaru menampilkan **cuplikan lengkap `wrangler.jsonc` / `wrangler.toml`** setelah konfigurasi dibuat. Salin nilai field `"id"` dari blok `"hyperdrive"` pada cuplikan tersebut, lalu masukkan ke [`wrangler.jsonc`](../wrangler.jsonc) masing-masing untuk binding `HYPERDRIVE` (`vzjournal-mysql`) dan `HYPERDRIVE_FRESH` (`vzjournal-mysql-fresh`).
+
+#### Opsi B — Lewat Wrangler CLI
 Gunakan detail koneksi MySQL cPanel Arenhost dari [Panduan 01](./01-arenhost-mysql-setup.md):
 
 ```bash
 # 1. Binding HYPERDRIVE (Query Caching aktif 60s — untuk baca katalog/artikel cepat di Portal)
 npx wrangler hyperdrive create vzjournal-mysql \
-  --connection-string="mysql://wonderpl_ojs:PASSWORD_ANDA@HOST_ARENHOST:3306/wonderpl_vzjournal"
+  --connection-string="mysql://jajanserver_vzjournalgay:PASSWORD_ANDA@karya.kreasi.org:3306/jajanserver_vzjournal_db"
 
 # 2. Binding HYPERDRIVE_FRESH (Tanpa Query Caching — untuk Smart Cron cek tabel `jobs` akurat)
 npx wrangler hyperdrive create vzjournal-mysql-fresh \
-  --connection-string="mysql://wonderpl_ojs:PASSWORD_ANDA@HOST_ARENHOST:3306/wonderpl_vzjournal" \
+  --connection-string="mysql://jajanserver_vzjournalgay:PASSWORD_ANDA@karya.kreasi.org:3306/jajanserver_vzjournal_db" \
   --caching-disabled
 ```
 
@@ -79,10 +97,12 @@ Buka [`wrangler.jsonc`](../wrangler.jsonc) dan ganti ID placeholder berikut deng
 
 Setelah itu, jalankan sinkronisasi tipe & terapkan skema D1 portal ke remote Cloudflare:
 
-```bash
-npm run cf:types
-npx wrangler d1 migrations apply JOURNAL_PORTAL_DB --remote
-```
+- **Lewat Web UI Cloudflare Dashboard (GUI):** Buka **D1 SQLite Database → `vzjournal-portal-db` → tab Console**, tempel seluruh isi [`migrations/0001_journal_portal.sql`](../migrations/0001_journal_portal.sql), lalu klik **Execute** hingga tampil `This query successfully executed.`.
+- **Atau lewat Wrangler CLI:**
+  ```bash
+  npm run cf:types
+  npx wrangler d1 migrations apply JOURNAL_PORTAL_DB --remote
+  ```
 
 *(Catatan: [`lib/portalD1Repo.ts`](../lib/portalD1Repo.ts) juga memiliki fallback Auto-DDL pada request pertama, namun menjalankan `wrangler d1 migrations apply --remote` memastikan tabel & seed awal langsung siap sebelum trafik masuk).*
 
