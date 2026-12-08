@@ -48,6 +48,7 @@ final class ConfigGenerator
         $dbUser = trim((string) (getenv('OJS_DB_USER') ?: 'ojs')) ?: 'ojs';
         $dbPass = str_replace('"', '\"', trim((string) (getenv('OJS_DB_PASSWORD') ?: '')));
         $dbSsl = in_array(strtolower(trim((string) (getenv('OJS_DB_SSL') ?: 'false'))), ['1', 'true', 'on', 'yes'], true) ? 'On' : 'Off';
+        $dbCaPath = trim((string) (getenv('OJS_DB_CAPATH') ?: '/etc/ssl/certs/ca-certificates.crt')) ?: '/etc/ssl/certs/ca-certificates.crt';
 
         $emailEnabled = in_array(strtolower(trim((string) (getenv('OJS_EMAIL_ENABLED') ?: 'false'))), ['1', 'true', 'on', 'yes'], true);
         $emailFrom = trim((string) (getenv('OJS_EMAIL_FROM') ?: 'noreply@imy.li')) ?: 'noreply@imy.li';
@@ -116,6 +117,7 @@ password = "{$dbPass}"
 name = "{$dbName}"
 collation = utf8mb4_unicode_ci
 secure = {$dbSsl}
+capath = "{$dbCaPath}"
 verify = Off
 debug = Off
 

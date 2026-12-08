@@ -27,7 +27,7 @@ RUN if [ -f /build/ojs/lib/pkp/includes/bootstrap.php ] && [ -f /build/ojs/packa
 FROM dunglas/frankenphp:1-php8.3-alpine AS base
 
 # Install PHP extensions required by OJS 3.6.0.0 (`check-platform-reqs` compliant)
-RUN apk add --no-cache git unzip tar libxslt && \
+RUN apk add --no-cache git unzip tar libxslt ca-certificates && \
     install-php-extensions \
     bcmath \
     exif \
