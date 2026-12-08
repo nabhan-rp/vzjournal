@@ -238,19 +238,30 @@ export class OjsContainer extends DurableObject<Env> {
 
   private async waitForHealth(container: ContainerBridgeApi): Promise<void> {
     const port = container.getTcpPort(8080);
-    for (let attempt = 0; attempt < 60; attempt++) {
+    let lastStatus: number | null = null;
+    let lastError: string | null = null;
+    for (let attempt = 0; attempt < 90; attempt++) {
       try {
         const res = await port.fetch('http://127.0.0.1:8080/_cf_internal/health', {
           signal: AbortSignal.timeout(1500),
         });
+        lastStatus = res.status;
         await res.body?.cancel();
         if (res.ok) return;
-      } catch {
-        // Container HTTP server is still booting
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : String(err);
       }
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      await new Promise((resolve) => setTimeout(resolve, 300));
     }
-    throw new Error('Timed out waiting for OJS 3.6 FrankenPHP container on port 8080.');
+    const diag = [
+      lastStatus !== null ? `lastStatus=${lastStatus}` : null,
+      lastError ? `lastError=${lastError}` : null,
+    ]
+      .filter(Boolean)
+      .join(', ');
+    throw new Error(
+      `Timed out waiting for OJS 3.6 FrankenPHP container on port 8080${diag ? ` (${diag})` : ''}.`,
+    );
   }
 
   async alarm(): Promise<void> {

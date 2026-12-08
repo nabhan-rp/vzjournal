@@ -9,13 +9,20 @@
 	root * /app/ojs
 	encode zstd gzip
 
-	# Block direct HTTP access to sensitive OJS configuration & internal directories
-	@blocked {
-		path /config.inc.php /config.TEMPLATE.inc.php /.git* /serverless/* /dbscripts/* /tools/* /cache/* /docs /docs/*
+	header {
+		-Server
+		-X-Powered-By
 	}
-	respond @blocked 403
 
-	# Route static theme/JS/CSS build assets directly if present on container disk
+	# 1. Block direct HTTP access to sensitive OJS configuration & internal directories
+	@blocked {
+		path /config.inc.php /config.TEMPLATE.inc.php /.git* /serverless /serverless/* /dbscripts/* /tools/* /cache/* /docs /docs/*
+	}
+	handle @blocked {
+		respond 403
+	}
+
+	# 2. Route static theme/JS/CSS build assets directly if present on container disk
 	@static {
 		file
 		path *.css *.js *.mjs *.svg *.png *.jpg *.jpeg *.webp *.avif *.ico *.woff *.woff2 *.ttf
@@ -25,12 +32,9 @@
 		file_server
 	}
 
-	# Route all OJS RESTful URLs & internal Cloudflare container hooks through serverless entrypoint
-	rewrite * /serverless/entrypoint.php
-	php_server
-
-	header {
-		-Server
-		-X-Powered-By
+	# 3. Route all OJS RESTful URLs & internal Cloudflare container hooks through serverless entrypoint
+	handle {
+		rewrite * /serverless/entrypoint.php
+		php_server
 	}
 }
