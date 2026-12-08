@@ -234,6 +234,21 @@ final class CloudflareBindingsClient
     }
 
     /**
+     * @param array<string, mixed> $payload
+     */
+    public function logError(array $payload): void
+    {
+        if ($this->isLocal()) {
+            return;
+        }
+        try {
+            $this->gatewayJson('POST', '/log/error', $payload);
+        } catch (\Throwable) {
+            // Swallow secondary telemetry transport failures
+        }
+    }
+
+    /**
      * @param array<string, mixed>|null $payload
      * @return array<string, mixed>
      */

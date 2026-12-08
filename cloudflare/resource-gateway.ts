@@ -384,6 +384,18 @@ export class ResourceGateway extends WorkerEntrypoint<Env, GatewayProps> {
         return Response.json({ success: true, mode: 'logged' });
       }
 
+      // --- 5. Structured PHP Runtime Error Reporting ---
+      if (path === '/log/error' && request.method === 'POST') {
+        const errPayload = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        console.error(
+          JSON.stringify({
+            message: 'ojs_php_error',
+            ...errPayload,
+          }),
+        );
+        return Response.json({ success: true });
+      }
+
       return Response.json({ success: false, error: `Unknown route: ${path}` }, { status: 404 });
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : String(err);

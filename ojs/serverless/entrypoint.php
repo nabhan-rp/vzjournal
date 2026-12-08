@@ -136,4 +136,72 @@ if (!is_file($ojsRoot . '/lib/pkp/includes/bootstrap.php')) {
     exit;
 }
 
-require $ojsRoot . '/index.php';
+$isSetupOrDebug = in_array(strtolower(trim((string) (getenv('OJS_INSTALLED') ?: 'On'))), ['0', 'false', 'off', 'no'], true)
+    || in_array(strtolower(trim((string) (getenv('OJS_DEBUG') ?: 'Off'))), ['1', 'true', 'on', 'yes'], true);
+
+$reportPhpFailure = static function (string $type, string $message, string $file, int $line, string $trace = '') use ($bindingsClient, $requestPath, $isSetupOrDebug): void {
+    $errorData = [
+        'type' => $type,
+        'errorMessage' => $message,
+        'file' => $file,
+        'line' => $line,
+        'path' => $requestPath,
+    ];
+    if ($trace !== '') {
+        $errorData['trace'] = substr($trace, 0, 1500);
+    }
+    error_log('[vzjournal-php-error] ' . json_encode($errorData, JSON_UNESCAPED_SLASHES));
+    $bindingsClient->logError($errorData);
+
+    if ($isSetupOrDebug && !headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'ok' => false,
+            'service' => 'ojs.journal.vz.gay',
+            'phpError' => [
+                'type' => $type,
+                'message' => $message,
+                'file' => $file,
+                'line' => $line,
+            ],
+        ], JSON_UNESCAPED_SLASHES);
+    }
+};
+
+register_shutdown_function(static function () use ($reportPhpFailure): void {
+    $last = error_get_last();
+    if (!is_array($last)) {
+        return;
+    }
+    $fatalTypes = [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR];
+    if (in_array($last['type'] ?? 0, $fatalTypes, true)) {
+        $reportPhpFailure(
+            'fatal_' . ($last['type'] ?? 'error'),
+            (string) ($last['message'] ?? 'Unknown fatal error'),
+            (string) ($last['file'] ?? ''),
+            (int) ($last['line'] ?? 0)
+        );
+    }
+});
+
+try {
+    require $ojsRoot . '/index.php';
+} catch (\Throwable $e) {
+    $reportPhpFailure(
+        get_class($e),
+        $e->getMessage(),
+        $e->getFile(),
+        $e->getLine(),
+        $e->getTraceAsString()
+    );
+    if (!$isSetupOrDebug && !headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'ok' => false,
+            'service' => 'ojs.journal.vz.gay',
+            'error' => 'Internal Server Error',
+        ]);
+    }
+}

@@ -10,27 +10,47 @@ namespace VzJournal\Serverless;
  */
 final class ConfigGenerator
 {
+    private static function normalizeAppKey(string $raw): string
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return 'base64:' . base64_encode(hash('sha256', 'vzjournal-ephemeral-key', true));
+        }
+        if (str_starts_with($trimmed, 'base64:')) {
+            $decoded = base64_decode(substr($trimmed, 7), true);
+            if ($decoded !== false && strlen($decoded) === 32) {
+                return $trimmed;
+            }
+        }
+        if (strlen($trimmed) === 32) {
+            return 'base64:' . base64_encode($trimmed);
+        }
+        return 'base64:' . base64_encode(hash('sha256', $trimmed, true));
+    }
+
     public static function ensureConfigFile(string $ojsRoot): void
     {
         $configPath = rtrim($ojsRoot, '/') . '/config.inc.php';
-        $installedFlag = strtolower((string) (getenv('OJS_INSTALLED') ?: 'On'));
+        $installedFlag = strtolower(trim((string) (getenv('OJS_INSTALLED') ?: 'On')));
         $installed = in_array($installedFlag, ['1', 'true', 'on', 'yes'], true) ? 'On' : 'Off';
 
-        $baseUrl = rtrim((string) (getenv('APP_OJS_URL') ?: 'https://ojs.journal.vz.gay'), '/');
-        $appKey = (string) (getenv('OJS_APP_KEY') ?: 'base64:' . base64_encode(hash('sha256', 'vzjournal-ephemeral-key', true)));
-        $salt = (string) (getenv('OJS_SALT') ?: hash('sha256', 'vzjournal-default-salt'));
-        $apiKeySecret = (string) (getenv('OJS_API_KEY_SECRET') ?: hash('sha256', 'vzjournal-api-secret'));
+        $baseUrl = rtrim(trim((string) (getenv('APP_OJS_URL') ?: 'https://ojs.journal.vz.gay')), '/');
+        $appKey = self::normalizeAppKey((string) (getenv('OJS_APP_KEY') ?: ''));
+        $saltRaw = trim((string) (getenv('OJS_SALT') ?: ''));
+        $salt = $saltRaw !== '' ? $saltRaw : hash('sha256', 'vzjournal-default-salt');
+        $apiSecretRaw = trim((string) (getenv('OJS_API_KEY_SECRET') ?: ''));
+        $apiKeySecret = $apiSecretRaw !== '' ? $apiSecretRaw : hash('sha256', 'vzjournal-api-secret');
 
-        $dbDriver = (string) (getenv('OJS_DB_DRIVER') ?: 'mysqli');
-        $dbHost = (string) (getenv('OJS_DB_HOST') ?: '127.0.0.1');
-        $dbPort = (string) (getenv('OJS_DB_PORT') ?: '3306');
-        $dbName = (string) (getenv('OJS_DB_NAME') ?: 'vzjournal_ojs');
-        $dbUser = (string) (getenv('OJS_DB_USER') ?: 'ojs');
-        $dbPass = str_replace('"', '\"', (string) (getenv('OJS_DB_PASSWORD') ?: ''));
-        $dbSsl = in_array(strtolower((string) (getenv('OJS_DB_SSL') ?: 'false')), ['1', 'true', 'on', 'yes'], true) ? 'On' : 'Off';
+        $dbDriver = trim((string) (getenv('OJS_DB_DRIVER') ?: 'mysqli')) ?: 'mysqli';
+        $dbHost = trim((string) (getenv('OJS_DB_HOST') ?: '127.0.0.1')) ?: '127.0.0.1';
+        $dbPort = trim((string) (getenv('OJS_DB_PORT') ?: '3306')) ?: '3306';
+        $dbName = trim((string) (getenv('OJS_DB_NAME') ?: 'vzjournal_ojs')) ?: 'vzjournal_ojs';
+        $dbUser = trim((string) (getenv('OJS_DB_USER') ?: 'ojs')) ?: 'ojs';
+        $dbPass = str_replace('"', '\"', trim((string) (getenv('OJS_DB_PASSWORD') ?: '')));
+        $dbSsl = in_array(strtolower(trim((string) (getenv('OJS_DB_SSL') ?: 'false'))), ['1', 'true', 'on', 'yes'], true) ? 'On' : 'Off';
 
-        $emailEnabled = in_array(strtolower((string) (getenv('OJS_EMAIL_ENABLED') ?: 'false')), ['1', 'true', 'on', 'yes'], true);
-        $emailFrom = (string) (getenv('OJS_EMAIL_FROM') ?: 'noreply@imy.li');
+        $emailEnabled = in_array(strtolower(trim((string) (getenv('OJS_EMAIL_ENABLED') ?: 'false'))), ['1', 'true', 'on', 'yes'], true);
+        $emailFrom = trim((string) (getenv('OJS_EMAIL_FROM') ?: 'noreply@imy.li')) ?: 'noreply@imy.li';
         $emailConfigBlock = $emailEnabled
             ? <<<EMAIL
 [email]
@@ -100,7 +120,7 @@ verify = Off
 debug = Off
 
 [cache]
-default = opcache
+default = file
 path = cache/opcache
 web_cache = Off
 
@@ -161,9 +181,8 @@ display_errors = Off
 deprecation_warnings = Off
 
 [logs]
-log_channel = stderr
-log_level = info
-log_formatter = Monolog\\Formatter\\JsonFormatter
+log_channel = errorlog
+log_level = warning
 
 [queues]
 default_connection = "database"
