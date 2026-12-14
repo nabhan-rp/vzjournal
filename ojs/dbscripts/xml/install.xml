@@ -61,6 +61,7 @@
 	<code function="createConfig"/>
 	<code function="addPluginVersions"/>
 	<code function="installDefaultNavigationMenus"/>
-	<code function="updateRorRegistryDataset"/>
-	<code function="downloadIPGeoDB"/>
+	<!-- Deferred from initial container web install so 115k+ ROR rows & 45MB GeoIP dump don't stall remote MySQL: -->
+	<!-- <code function="updateRorRegistryDataset"/> -->
+	<!-- <code function="downloadIPGeoDB"/> -->
 </install>

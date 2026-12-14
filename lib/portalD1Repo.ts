@@ -103,12 +103,24 @@ export async function ensurePortalD1Schema(db: D1Database | undefined): Promise<
     ]);
 
     const seedStmts = [
+      // Clean up legacy jargon-heavy CFP/journal seed IDs from early deployments
+      db.prepare(
+        `DELETE FROM portal_cfp WHERE id IN ('cfp-2027-hybrid-serverless', 'cfp-2027-green-serverless')`,
+      ),
       ...SEED_FLAGSHIP_JOURNALS.map((j) =>
         db
           .prepare(
-            `INSERT OR IGNORE INTO portal_journals
+            `INSERT INTO portal_journals
              (slug, acronym, title_id, title_en, tagline_id, tagline_en, scope_id, scope_en, e_issn, frequency, discipline, editor_in_chief, avg_first_decision_days, acceptance_rate_pct, accent_hex, current_issue_label, ojs_path, indexed_in_json)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(slug) DO UPDATE SET
+               tagline_id = excluded.tagline_id,
+               tagline_en = excluded.tagline_en,
+               scope_id = excluded.scope_id,
+               scope_en = excluded.scope_en
+             WHERE portal_journals.tagline_id LIKE '%Serverless%'
+                OR portal_journals.scope_id LIKE '%V8/WASM%'
+                OR portal_journals.scope_id LIKE '%serverless%'`,
           )
           .bind(
             j.slug,
