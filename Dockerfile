@@ -46,7 +46,7 @@ RUN { \
     echo 'memory_limit=384M'; \
     echo 'upload_max_filesize=64M'; \
     echo 'post_max_size=68M'; \
-    echo 'max_execution_time=120'; \
+    echo 'max_execution_time=600'; \
     echo 'expose_php=Off'; \
     echo 'display_errors=Off'; \
     echo 'log_errors=On'; \

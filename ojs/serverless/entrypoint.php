@@ -109,6 +109,71 @@ if (!$bindingsClient->isLocal() && in_array($_SERVER['REQUEST_METHOD'] ?? 'GET',
     });
 }
 
+// 4b. Protect OJS initial web installation POST & auto-clean partial tables from interrupted runs
+$ojsInstalledOff = in_array(strtolower(trim((string) (getenv('OJS_INSTALLED') ?: 'On'))), ['0', 'false', 'off', 'no'], true);
+if ($ojsInstalledOff && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && str_ends_with($requestPath, '/install/install')) {
+    ignore_user_abort(true);
+    @set_time_limit(600);
+
+    try {
+        $dbHost = trim((string) (getenv('OJS_DB_HOST') ?: ''));
+        $dbPort = (int) (getenv('OJS_DB_PORT') ?: '3306');
+        $dbName = trim((string) (getenv('OJS_DB_NAME') ?: ''));
+        $dbUser = trim((string) (getenv('OJS_DB_USER') ?: ''));
+        $dbPass = trim((string) (getenv('OJS_DB_PASSWORD') ?: ''));
+        $dbSsl = in_array(strtolower(trim((string) (getenv('OJS_DB_SSL') ?: 'false'))), ['1', 'true', 'on', 'yes'], true);
+
+        if ($dbHost !== '' && $dbName !== '' && $dbUser !== '' && function_exists('mysqli_init')) {
+            $mysqli = mysqli_init();
+            if ($mysqli instanceof \mysqli) {
+                $mysqli->options(MYSQLI_OPT_CONNECT_TIMEOUT, 8);
+                $flags = 0;
+                if ($dbSsl) {
+                    $mysqli->ssl_set(null, null, '/etc/ssl/certs/ca-certificates.crt', null, null);
+                    $flags = MYSQLI_CLIENT_SSL | MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT;
+                }
+                if (@$mysqli->real_connect($dbHost, $dbUser, $dbPass, $dbName, $dbPort > 0 ? $dbPort : 3306, null, $flags)) {
+                    $tables = [];
+                    $res = @$mysqli->query('SHOW TABLES');
+                    if ($res instanceof \mysqli_result) {
+                        while ($row = $res->fetch_row()) {
+                            if (isset($row[0]) && is_string($row[0]) && $row[0] !== '') {
+                                $tables[] = $row[0];
+                            }
+                        }
+                        $res->free();
+                    }
+
+                    if ($tables !== []) {
+                        $installDone = false;
+                        if (in_array('versions', $tables, true)) {
+                            $vRes = @$mysqli->query("SELECT COUNT(*) AS c FROM `versions` WHERE `product` = 'ojs2' AND `current` = 1");
+                            if ($vRes instanceof \mysqli_result) {
+                                $vRow = $vRes->fetch_row();
+                                $installDone = isset($vRow[0]) && ((int) $vRow[0]) >= 1;
+                                $vRes->free();
+                            }
+                        }
+
+                        if (!$installDone) {
+                            @$mysqli->query('SET FOREIGN_KEY_CHECKS = 0');
+                            foreach ($tables as $tbl) {
+                                $safeTbl = str_replace('`', '``', $tbl);
+                                @$mysqli->query("DROP TABLE IF EXISTS `{$safeTbl}`");
+                            }
+                            @$mysqli->query('SET FOREIGN_KEY_CHECKS = 1');
+                            error_log('[vzjournal-install] Dropped ' . count($tables) . ' leftover partial tables before clean reinstall.');
+                        }
+                    }
+                    @$mysqli->close();
+                }
+            }
+        }
+    } catch (\Throwable $cleanupErr) {
+        error_log('[vzjournal-install] Partial-table check warning: ' . $cleanupErr->getMessage());
+    }
+}
+
 // 5. Normalize proxy headers & RESTful `PATH_INFO` expected by OJS `PKPRequest`
 $_SERVER['HTTPS'] = 'on';
 $_SERVER['SERVER_PORT'] = '443';

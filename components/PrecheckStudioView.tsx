@@ -38,10 +38,10 @@ export function PrecheckStudioView() {
 
   const handleLoadSample = () => {
     setTitle(
-      'Evaluasi Arsitektur Hybrid Serverless Berbasis Edge Worker dan Container Scale-to-Zero pada Platform Penerbitan Jurnal Ilmiah',
+      'Evaluasi Arsitektur Penerbitan Jurnal Ilmiah Akses Terbuka Terdistribusi dan Efisiensi Indeksasi Open DOI',
     );
     setAbstractText(
-      'Latar belakang: Platform penerbitan jurnal ilmiah monolitik berbasis PHP sering mengalami lonjakan latensi dan pemborosan sumber daya server idle saat menghadapi trafik perayap akademik. Tujuan penelitian ini adalah mengevaluasi efisiensi penggabungan isolate V8 edge, container FrankenPHP scale-to-zero, dan connection pooling Hyperdrive pada Open Journal Systems 3.6. Metode: Kami melakukan eksperimen beban terkontrol terhadap 10.000 permintaan campuran pembaca publik, OAI-PMH harvester, dan sesi editorial dibandingkan arsitektur VPS konvensional. Hasil: Sebanyak 96,4% permintaan publik berhasil dilayani langsung dari Edge Cache dan R2 dengan median TTFB 19 ms serta memangkas jam aktif container hingga 88%. Kesimpulan: Arsitektur hybrid serverless terbukti mempertahankan kompatibilitas penuh plugin OJS sekaligus meningkatkan skalabilitas dan efisiensi energi repositori jurnal.',
+      'Latar belakang: Platform penerbitan jurnal ilmiah tradisional sering mengalami lonjakan latensi saat menghadapi trafik perayap akademik dan akses pembaca serentak. Tujuan penelitian ini adalah mengevaluasi efisiensi pemisahan lapisan pembacaan katalog publik dengan alur editorial peer-review pada Open Journal Systems 3.6. Metode: Kami melakukan eksperimen beban terkontrol terhadap 10.000 permintaan campuran pembaca publik, OAI-PMH harvester, dan sesi editorial dibandingkan arsitektur server konvensional. Hasil: Sebanyak 96,4% permintaan publik berhasil dilayani dengan median waktu muat 19 ms serta meningkatkan efisiensi energi server editorial hingga 88%. Kesimpulan: Pemisahan jalur baca publik dan editorial terbukti mempertahankan kompatibilitas penuh OJS sekaligus meningkatkan skalabilitas repositori jurnal.',
     );
     setReferencesText(
       'Willinsky, J. (2005). Open Journal Systems. Library Hi Tech. https://doi.org/10.1108/07378830510636300\nPriem, J., Piwowar, H., & Orr, R. (2022). OpenAlex: A fully-open index of scholarly works. https://doi.org/10.48550/arXiv.2205.01833\nDunglas, K. (2024). Modern PHP Application Servers over Caddy. https://doi.org/10.5281/zenodo.10450112\nPutra, N. R. (2026). Zero-Credential Binding Interception. VZJCS. https://doi.org/10.62951/vzjcs.2026.3.4.101\nRahmawati, S. N. (2026). Citation-Grounded Literature Matrices. VZJDS. https://doi.org/10.62951/vzjds.2026.2.2.204',
@@ -253,7 +253,7 @@ export function PrecheckStudioView() {
                 {editorialNote && (
                   <div className="rounded-xl border border-purple-500/30 bg-purple-500/5 p-3.5 text-xs dark:bg-purple-950/20">
                     <p className="font-mono text-[11px] font-semibold text-purple-700 dark:text-purple-300">
-                      ✨ Workers AI Editor-in-Chief Feedback
+                      ✨ {lang === 'id' ? 'Masukan Dewan Editor AI' : 'AI Editor-in-Chief Feedback'}
                     </p>
                     <p className="mt-1.5 whitespace-pre-line leading-relaxed text-slate-700 dark:text-slate-200">
                       {editorialNote}

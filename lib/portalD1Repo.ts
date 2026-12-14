@@ -353,3 +353,74 @@ export async function removeOwnerShelfItem(
     .run();
   return true;
 }
+
+const STRICT_READ_ONLY_MUTATION_REGEX =
+  /\b(INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP|PRAGMA|ATTACH|DETACH|VACUUM|REINDEX)\b/i;
+
+function assertStrictReadOnlySelectSql(sql: string): void {
+  const normalized = sql.trim();
+  if (
+    !/^SELECT\s+/i.test(normalized) ||
+    !/\bWHERE\b/i.test(normalized) ||
+    normalized.includes(';') ||
+    STRICT_READ_ONLY_MUTATION_REGEX.test(normalized)
+  ) {
+    throw new Error('Blocked non-read-only D1 query');
+  }
+}
+
+/**
+ * Strictly READ-ONLY D1 shelf summary scoped to the authenticated user's candidate keys.
+ * Deliberately skips `ensurePortalD1Schema()` so internal summary checks execute zero writes.
+ */
+export async function getReadOnlyUserShelfSummary(
+  db: D1Database | undefined,
+  candidateKeys: string[],
+): Promise<{ shelfCount: number; lastSavedAt: string | null }> {
+  if (!isUsableD1(db)) {
+    return { shelfCount: 0, lastSavedAt: null };
+  }
+
+  const normalized = Array.from(
+    new Set(
+      candidateKeys
+        .map((k) => k.trim().toLowerCase())
+        .filter((k) => k.length > 0),
+    ),
+  ).slice(0, 4);
+
+  if (normalized.length === 0) {
+    return { shelfCount: 0, lastSavedAt: null };
+  }
+
+  const k0 = normalized[0];
+  const k1 = normalized[1] ?? k0;
+  const k2 = normalized[2] ?? k0;
+  const k3 = normalized[3] ?? k0;
+
+  const sql =
+    'SELECT COUNT(*) AS total, MAX(saved_at) AS last_saved FROM portal_shelf_items WHERE LOWER(owner_key) IN (?, ?, ?, ?)';
+  assertStrictReadOnlySelectSql(sql);
+
+  try {
+    const row = await db
+      .prepare(sql)
+      .bind(k0, k1, k2, k3)
+      .first<{ total?: number; last_saved?: string | null }>();
+
+    let lastSavedAt: string | null = null;
+    if (row?.last_saved) {
+      const ms = Date.parse(String(row.last_saved));
+      if (Number.isFinite(ms)) {
+        lastSavedAt = new Date(ms).toISOString();
+      }
+    }
+
+    return {
+      shelfCount: Number(row?.total ?? 0) || 0,
+      lastSavedAt,
+    };
+  } catch {
+    return { shelfCount: 0, lastSavedAt: null };
+  }
+}

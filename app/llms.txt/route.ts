@@ -4,11 +4,11 @@ export async function GET() {
   const lines = [
     '# VZ Journal (journal.vz.gay · jurnal.vz.gay · ojs.journal.vz.gay)',
     '',
-    '> Hybrid Serverless Academic Publishing & AI Research Studio for the vz.gay ecosystem, operated by PT Galeri Langkah Bahagia Yuwana (galbay).',
+    '> Open-Access Academic Publishing & AI Research Studio for the vz.gay ecosystem, operated by PT Galeri Langkah Bahagia Yuwana (galbay).',
     '',
     '## Architecture & Subdomains',
-    '- `https://journal.vz.gay` (alias `https://jurnal.vz.gay`): Main Discovery Portal, Open DOI Federated Search (Crossref + OpenAlex), AI Literature Matrix Studio, Interactive Citation Graph, Manuscript IMRaD Pre-Checker, Call for Papers Hub, & 3D Issue Flipbook Reader (`vinext` on Cloudflare Workers + D1 + Hyperdrive + Workers AI).',
-    '- `https://ojs.journal.vz.gay` (alias `https://ojs.jurnal.vz.gay`): Peer-reviewed Open Journal Systems (OJS 3.6.0.0) editorial engine running on scale-to-zero Cloudflare Containers (FrankenPHP) with Cloudflare R2 dual-zone manuscript storage, KV stateless sessions, and MySQL via Cloudflare Hyperdrive.',
+    '- `https://journal.vz.gay` (alias `https://jurnal.vz.gay`): Main Discovery Portal, Open DOI Federated Search (Crossref + OpenAlex), AI Literature Matrix Studio, Interactive Citation Graph, Manuscript IMRaD Pre-Checker, Call for Papers Hub, & 3D Issue Flipbook Reader.',
+    '- `https://ojs.journal.vz.gay` (alias `https://ojs.jurnal.vz.gay`): Peer-reviewed Open Journal Systems (OJS 3.6.0.0) editorial engine integrated with VZ Account SSO (`https://accounts.vz.gay`).',
     '',
     '## Flagship Journals',
     ...SEED_FLAGSHIP_JOURNALS.map(

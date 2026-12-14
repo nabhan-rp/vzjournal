@@ -7,8 +7,10 @@ declare global {
 }
 import { getHyperdriveBinding } from '../lib/cloudflareEnv';
 import { resolveJournalHost } from '../lib/hostRouter';
-import { countPendingOjsJobs } from '../lib/ojsHyperdriveRepo';
+import { checkOjsInstallProgress, countPendingOjsJobs } from '../lib/ojsHyperdriveRepo';
 import { ensurePortalD1Schema } from '../lib/portalD1Repo';
+import { handlePortalAuthRoute } from '../lib/vzPortalAuth';
+import { handleInternalUserSummary } from '../lib/vzUserSummary';
 import { OjsContainer } from './ojs-container';
 import { ResourceGateway } from './resource-gateway';
 
@@ -131,7 +133,9 @@ async function handleOjsEngineTraffic(
   const isCacheableGuestGet =
     request.method === 'GET' &&
     !hasOjsSession &&
+    !url.pathname.startsWith('/auth/') &&
     !url.pathname.includes('/login') &&
+    !url.pathname.includes('/vzauth') &&
     !url.pathname.includes('/user') &&
     !url.pathname.includes('/submissions') &&
     !url.pathname.includes('/dashboard') &&
@@ -207,8 +211,17 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const incomingUrl = new URL(request.url);
 
-    // Block internal repo `/docs` paths from ever being served or indexed on live subdomains
-    if (incomingUrl.pathname === '/docs' || incomingUrl.pathname.startsWith('/docs/')) {
+    // Internal strictly read-only summary endpoint for myaccount.vz.gay (`vzdashboard`)
+    if (incomingUrl.pathname === '/internal/v1/user-summary') {
+      return handleInternalUserSummary(request, env);
+    }
+
+    // Block internal repo `/docs` paths & `.php.txt` reference files from live serving/indexing
+    if (
+      incomingUrl.pathname === '/docs' ||
+      incomingUrl.pathname.startsWith('/docs/') ||
+      incomingUrl.pathname.toLowerCase().endsWith('.php.txt')
+    ) {
       return new Response('Not Found', {
         status: 404,
         headers: {
@@ -233,6 +246,40 @@ export default {
 
     // 2. OJS 3.6 Engine Subdomain (`ojs.journal.vz.gay`) or local `/__ojs/*` debug prefix
     if (route.role === 'ojs' || incomingUrl.pathname.startsWith('/__ojs/')) {
+      if (route.role === 'ojs' && incomingUrl.pathname === '/__ojs_install_status') {
+        const installedRaw = String(
+          (env as unknown as Record<string, unknown>).OJS_INSTALLED ?? '',
+        )
+          .trim()
+          .toLowerCase();
+        if (!['off', '0', 'false', 'no'].includes(installedRaw)) {
+          return new Response('Not Found', {
+            status: 404,
+            headers: { 'Cache-Control': 'no-store' },
+          });
+        }
+        const progress = await checkOjsInstallProgress(
+          getHyperdriveBinding(env, 'HYPERDRIVE_FRESH') ??
+            getHyperdriveBinding(env, 'HYPERDRIVE'),
+        );
+        return Response.json(
+          { ok: true, ...progress },
+          { headers: { 'Cache-Control': 'no-store' } },
+        );
+      }
+      if (route.role === 'ojs' && (incomingUrl.pathname === '/auth/callback' || incomingUrl.pathname === '/auth/login')) {
+        const rewritten = new URL(request.url);
+        rewritten.pathname =
+          incomingUrl.pathname === '/auth/callback'
+            ? '/index.php/index/vzauth/callback'
+            : '/index.php/index/vzauth/start';
+        return handleOjsEngineTraffic(
+          new Request(rewritten.toString(), request),
+          env,
+          ctx,
+          route.canonicalHost,
+        );
+      }
       if (incomingUrl.pathname.startsWith('/__ojs/')) {
         const rewritten = new URL(request.url);
         rewritten.pathname = incomingUrl.pathname.replace(/^\/__ojs/, '') || '/';
@@ -244,6 +291,12 @@ export default {
         );
       }
       return handleOjsEngineTraffic(request, env, ctx, route.canonicalHost);
+    }
+
+    // 3. Portal OIDC PKCE Authentication (`/auth/login`, `/auth/callback`, `/auth/logout`, `/api/auth/session`)
+    const portalAuthResponse = await handlePortalAuthRoute(request, env, route.normalizedHost);
+    if (portalAuthResponse) {
+      return portalAuthResponse;
     }
 
     // 3. Portal Subdomains (`journal.vz.gay` & `jurnal.vz.gay`) -> vinext App Router

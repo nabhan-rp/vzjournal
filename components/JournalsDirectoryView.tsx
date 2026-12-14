@@ -57,8 +57,8 @@ export function JournalsDirectoryView({
             <Database className="h-3.5 w-3.5 text-blue-600" />
             <span>
               {hyperdriveConnected
-                ? 'Hyperdrive MySQL Sync: Connected'
-                : 'Edge D1 Catalog Active'}
+                ? 'Sinkronisasi OJS Live: Aktif'
+                : 'Katalog Jurnal Resmi Aktif'}
             </span>
           </span>
         </div>

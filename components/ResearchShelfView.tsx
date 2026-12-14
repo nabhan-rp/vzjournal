@@ -83,7 +83,7 @@ export function ResearchShelfView() {
 
         <div className="mt-4 border-b border-slate-200 pb-6 dark:border-[#232732]">
           <p className="font-mono text-xs text-blue-700 dark:text-blue-400">
-            Cloudflare D1 Synced Shelf &middot; Zotero / Mendeley / LaTeX Batch Exporter
+            {lang === 'id' ? 'Rak Riset Tersinkronisasi' : 'Synced Research Shelf'} &middot; Zotero / Mendeley / LaTeX Batch Exporter
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-slate-900 dark:text-white">
             {lang === 'id'

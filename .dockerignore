@@ -5,6 +5,7 @@
 .gitmodules
 _references
 docs
+*.php.txt
 node_modules
 dist
 .vinext

@@ -5,18 +5,22 @@ import {
   removeOwnerShelfItem,
   saveItemToOwnerShelf,
 } from '@/lib/portalD1Repo';
+import { readPortalSession } from '@/lib/vzPortalAuth';
 
 function sanitizeOwnerKey(raw: string | null): string {
-  const cleaned = (raw ?? '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
-  return cleaned.slice(0, 64);
+  const cleaned = (raw ?? '').trim().replace(/[^a-zA-Z0-9._@|-]/g, '');
+  return cleaned.slice(0, 96);
 }
 
 export async function GET(request: Request) {
   const env = getCloudflareEnv();
   const url = new URL(request.url);
-  const ownerKey = sanitizeOwnerKey(
-    url.searchParams.get('owner') ?? request.headers.get('x-vz-shelf-owner'),
-  );
+  const session = await readPortalSession(request, env);
+  const ownerKey =
+    session?.sub ||
+    sanitizeOwnerKey(
+      url.searchParams.get('owner') ?? request.headers.get('x-vz-shelf-owner'),
+    );
 
   if (!ownerKey) {
     return NextResponse.json({ ok: true, items: [] });
@@ -33,7 +37,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: 'Invalid JSON payload' }, { status: 400 });
   }
 
-  const ownerKey = sanitizeOwnerKey(String(body.ownerKey ?? ''));
+  const session = await readPortalSession(request, env);
+  const ownerKey = session?.sub || sanitizeOwnerKey(String(body.ownerKey ?? ''));
   const paperId = String(body.paperId ?? '').trim();
   const title = String(body.title ?? '').trim();
 
@@ -64,7 +69,8 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   const env = getCloudflareEnv();
   const url = new URL(request.url);
-  const ownerKey = sanitizeOwnerKey(url.searchParams.get('owner'));
+  const session = await readPortalSession(request, env);
+  const ownerKey = session?.sub || sanitizeOwnerKey(url.searchParams.get('owner'));
   const paperId = (url.searchParams.get('paperId') ?? '').trim();
 
   if (!ownerKey || !paperId) {

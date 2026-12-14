@@ -136,7 +136,7 @@ export function LiteratureMatrixView() {
         <div className="mt-4 flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 lg:flex-row lg:items-end dark:border-[#232732]">
           <div className="max-w-2xl">
             <p className="font-mono text-xs text-blue-700 dark:text-blue-400">
-              Workers AI Llama 3.3 70B &middot; Citation-Grounded Synthesis
+              VZ Journal AI &middot; Citation-Grounded Synthesis
             </p>
             <h1 className="mt-1 font-display text-3xl font-bold text-slate-900 dark:text-white">
               AI Literature Matrix Studio

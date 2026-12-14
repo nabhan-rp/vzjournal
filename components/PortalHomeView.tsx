@@ -55,7 +55,7 @@ export function PortalHomeView({
     {
       href: '/matrix',
       icon: Sparkles,
-      badge: 'Workers AI 70B',
+      badge: 'AI Studio',
       title: lang === 'id' ? 'AI Literature Matrix Studio' : 'AI Literature Matrix Studio',
       desc:
         lang === 'id'
@@ -89,8 +89,8 @@ export function PortalHomeView({
       title: lang === 'id' ? 'Rak Riset & Ekspor Daftar Pustaka Massal' : 'Research Shelf & Batch BibTeX/RIS',
       desc:
         lang === 'id'
-          ? 'Simpan makalah lintas jurnal ke rak D1 pribadi, tulis catatan kutipan, dan unduh 1 file .bib/.ris untuk Zotero & Mendeley.'
-          : 'Save papers across venues to your D1 research shelf, attach notes, and batch-export .bib/.ris bibliographies.',
+          ? 'Simpan makalah lintas jurnal ke rak pribadi tersinkronisasi, tulis catatan kutipan, dan unduh 1 file .bib/.ris untuk Zotero & Mendeley.'
+          : 'Save papers across venues to your synced research shelf, attach notes, and batch-export .bib/.ris bibliographies.',
     },
   ];
 
@@ -108,8 +108,8 @@ export function PortalHomeView({
               <Database className="h-3.5 w-3.5" />
               <span>
                 {hyperdriveConnected
-                  ? 'OJS MySQL Hyperdrive: Live'
-                  : 'Hybrid Serverless Edge · Crossref + OpenAlex Live'}
+                  ? 'Katalog OJS 3.6: Tersinkronisasi'
+                  : 'Katalog Ilmiah & Open DOI: Aktif'}
               </span>
             </span>
           </div>
@@ -153,7 +153,7 @@ export function PortalHomeView({
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span className="font-mono text-[11px]">{lang === 'id' ? 'Coba cepat:' : 'Try:'}</span>
               {[
-                'Serverless Edge Containers',
+                'Arsitektur Web Terdistribusi',
                 'Open Journal Systems Indonesia',
                 '10.62951/vzjcs.2026.3.4.101',
                 'Machine Learning Healthcare',

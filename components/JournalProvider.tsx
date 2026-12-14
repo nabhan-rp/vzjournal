@@ -4,12 +4,37 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import type { Lang } from '@/lib/hostRouter';
 import type { ScholarlyPaper } from '@/lib/seedCatalog';
 
+export interface PortalAuthUser {
+  sub: string;
+  username: string;
+  name: string;
+  email: string;
+  vzMail: string;
+  orcid: string | null;
+}
+
+export interface PortalScholarMatch {
+  matched: boolean;
+  roles: Array<'author' | 'reviewer'>;
+  ojsUsername: string | null;
+  orcid: string | null;
+  authoredSubmissionsCount: number;
+  activeReviewsCount: number;
+  completedReviewsCount: number;
+  catalogArticlesCount: number;
+  savedShelfCount: number;
+}
+
 interface JournalContextValue {
   lang: Lang;
   setLang: (lang: Lang) => void;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   activeHost: string;
+  authUser: PortalAuthUser | null;
+  scholarMatch: PortalScholarMatch | null;
+  authLoading: boolean;
+  lookupOrcid: (orcid: string) => Promise<void>;
   savedPapers: ScholarlyPaper[];
   isPaperSaved: (paperId: string) => boolean;
   toggleSavePaper: (paper: ScholarlyPaper) => void;
@@ -59,6 +84,9 @@ export function JournalProvider({
   const [savedPapers, setSavedPapers] = useState<ScholarlyPaper[]>([]);
   const [paperNotes, setPaperNotes] = useState<Record<string, string>>({});
   const [matrixPapers, setMatrixPapers] = useState<ScholarlyPaper[]>(initialMatrixPapers);
+  const [authUser, setAuthUser] = useState<PortalAuthUser | null>(null);
+  const [scholarMatch, setScholarMatch] = useState<PortalScholarMatch | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
 
   useEffect(() => {
     try {
@@ -95,6 +123,51 @@ export function JournalProvider({
     } catch {
       // Ignore storage access errors in restricted modes
     }
+
+    let cancelled = false;
+    void fetch('/api/auth/session', { credentials: 'include' })
+      .then((res) =>
+        res.ok
+          ? (res.json() as Promise<{
+              authenticated?: boolean;
+              user?: PortalAuthUser | null;
+              scholarMatch?: PortalScholarMatch | null;
+            }>)
+          : null,
+      )
+      .then((data) => {
+        if (cancelled) return;
+        if (data?.authenticated && data.user) {
+          setAuthUser(data.user);
+          setScholarMatch(data.scholarMatch ?? null);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setAuthLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const lookupOrcid = useCallback(async (orcid: string) => {
+    const cleaned = orcid.trim();
+    const url = cleaned
+      ? `/api/auth/session?orcid=${encodeURIComponent(cleaned)}`
+      : '/api/auth/session';
+    const res = await fetch(url, { credentials: 'include' });
+    if (!res.ok) return;
+    const data = (await res.json()) as {
+      authenticated?: boolean;
+      user?: PortalAuthUser | null;
+      scholarMatch?: PortalScholarMatch | null;
+    };
+    if (data?.authenticated && data.user) {
+      setAuthUser(data.user);
+      setScholarMatch(data.scholarMatch ?? null);
+    }
   }, []);
 
   const setLang = useCallback((next: Lang) => {
@@ -119,7 +192,7 @@ export function JournalProvider({
       }
       return next;
     });
-  }, []);
+  }, [authUser]);
 
   const isPaperSaved = useCallback(
     (paperId: string) => savedPapers.some((p) => p.id === paperId),
@@ -136,8 +209,8 @@ export function JournalProvider({
         // Ignore
       }
 
-      // Sync asynchronously to pure serverless Cloudflare D1 `JOURNAL_PORTAL_DB`
-      const ownerKey = ensureClientOwnerId();
+      // Sync saved shelf asynchronously to portal storage
+      const ownerKey = authUser?.sub || ensureClientOwnerId();
       if (ownerKey) {
         if (exists) {
           void fetch(
@@ -165,7 +238,7 @@ export function JournalProvider({
 
       return next;
     });
-  }, []);
+  }, [authUser]);
 
   const updatePaperNote = useCallback((paperId: string, note: string) => {
     setPaperNotes((prev) => {
@@ -177,7 +250,7 @@ export function JournalProvider({
       }
       return next;
     });
-  }, []);
+  }, [authUser]);
 
   const isInMatrix = useCallback(
     (paperId: string) => matrixPapers.some((p) => p.id === paperId),
@@ -197,7 +270,7 @@ export function JournalProvider({
       }
       return next;
     });
-  }, []);
+  }, [authUser]);
 
   const clearMatrix = useCallback(() => {
     setMatrixPapers([]);
@@ -215,6 +288,10 @@ export function JournalProvider({
       theme,
       toggleTheme,
       activeHost: initialHost,
+      authUser,
+      scholarMatch,
+      authLoading,
+      lookupOrcid,
       savedPapers,
       isPaperSaved,
       toggleSavePaper,
@@ -231,6 +308,10 @@ export function JournalProvider({
       theme,
       toggleTheme,
       initialHost,
+      authUser,
+      scholarMatch,
+      authLoading,
+      lookupOrcid,
       savedPapers,
       isPaperSaved,
       toggleSavePaper,

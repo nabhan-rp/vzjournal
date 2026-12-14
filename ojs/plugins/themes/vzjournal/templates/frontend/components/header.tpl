@@ -68,6 +68,10 @@
 					◐
 				</button>
 
+				<a href="{$vzMyAccountUrl|escape|default:"https://myaccount.vz.gay"}" target="_blank" rel="noopener" class="vz-btn-outline">
+					Akun VZ
+				</a>
+
 				{if $isUserLoggedIn}
 					<a href="{url router=PKP\core\PKPApplication::ROUTE_PAGE page="submissions"}" class="vz-btn-outline">
 						Dashboard

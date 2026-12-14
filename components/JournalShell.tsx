@@ -3,14 +3,40 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowUpRight, Bookmark, Globe, Menu, Moon, Sparkles, Sun, X } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Bookmark,
+  CheckCircle2,
+  Globe,
+  LogIn,
+  LogOut,
+  Menu,
+  Moon,
+  Sparkles,
+  Sun,
+  UserCheck,
+  X,
+} from 'lucide-react';
 import { VZ_ECOSYSTEM_LINKS } from '@/lib/hostRouter';
 import { useJournal } from './JournalProvider';
 
 export function JournalShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || '/';
-  const { lang, setLang, theme, toggleTheme, savedPapers, matrixPapers, activeHost } = useJournal();
+  const {
+    lang,
+    setLang,
+    theme,
+    toggleTheme,
+    savedPapers,
+    matrixPapers,
+    activeHost,
+    authUser,
+    scholarMatch,
+    lookupOrcid,
+  } = useJournal();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [orcidInput, setOrcidInput] = useState('');
 
   const navItems = [
     {
@@ -112,6 +138,116 @@ export function JournalShell({ children }: { children: React.ReactNode }) {
             </button>
 
             <a
+              href={VZ_ECOSYSTEM_LINKS.myAccount}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-[#232732] dark:bg-[#13161C] dark:text-slate-200 dark:hover:bg-[#191E28] whitespace-nowrap min-h-[36px]"
+            >
+              <span>Akun VZ</span>
+            </a>
+
+            {authUser ? (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setAccountMenuOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/50 dark:text-blue-200 whitespace-nowrap min-h-[36px]"
+                >
+                  <UserCheck className="h-3.5 w-3.5" />
+                  <span className="max-w-[110px] truncate">
+                    {authUser.username ? `@${authUser.username}` : authUser.name}
+                  </span>
+                </button>
+
+                {accountMenuOpen && (
+                  <div className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-4 shadow-lg dark:border-[#232732] dark:bg-[#13161C] z-50">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      {authUser.name}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {authUser.email || authUser.vzMail}
+                    </p>
+
+                    {scholarMatch && (
+                      <div className="mt-2.5 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] dark:border-[#232732] dark:bg-[#0B0D11]">
+                        <div className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                          <span>
+                            {scholarMatch.roles.length > 0
+                              ? `${lang === 'id' ? 'Terhubung:' : 'Matched:'} ${scholarMatch.roles
+                                  .map((r) => (r === 'author' ? (lang === 'id' ? 'Penulis' : 'Author') : 'Reviewer'))
+                                  .join(' & ')}`
+                              : lang === 'id'
+                                ? 'Profil Akademik Siap'
+                                : 'Scholarly Profile Ready'}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-slate-500 dark:text-slate-400">
+                          {scholarMatch.authoredSubmissionsCount} {lang === 'id' ? 'naskah' : 'submissions'} &middot;{' '}
+                          {scholarMatch.activeReviewsCount} {lang === 'id' ? 'ulasan aktif' : 'active reviews'}
+                        </p>
+                        {scholarMatch.orcid && (
+                          <p className="mt-0.5 font-mono text-[10px] text-blue-700 dark:text-blue-300">
+                            ORCID: {scholarMatch.orcid}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void lookupOrcid(orcidInput);
+                      }}
+                      className="mt-2.5 flex gap-1.5"
+                    >
+                      <input
+                        type="text"
+                        value={orcidInput}
+                        onChange={(e) => setOrcidInput(e.target.value)}
+                        placeholder="0000-0000-0000-0000"
+                        aria-label="ORCID iD"
+                        className="flex-1 rounded-lg border border-slate-300 bg-[#FAFAFA] px-2 py-1 font-mono text-[11px] text-slate-900 dark:border-[#2E3545] dark:bg-[#0B0D11] dark:text-white"
+                      />
+                      <button
+                        type="submit"
+                        className="rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-[#2E3545] dark:text-slate-200"
+                      >
+                        {lang === 'id' ? 'Cek ORCID' : 'Match'}
+                      </button>
+                    </form>
+
+                    <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 dark:border-[#1E232E]">
+                      <a
+                        href={VZ_ECOSYSTEM_LINKS.myAccount}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                      >
+                        Akun VZ &rarr;
+                      </a>
+                      <a
+                        href="/auth/logout"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline dark:text-rose-400"
+                      >
+                        <LogOut className="h-3 w-3" />
+                        <span>{lang === 'id' ? 'Keluar' : 'Sign Out'}</span>
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <a
+                href={`/auth/login?returnTo=${encodeURIComponent(pathname)}`}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-[#232732] dark:bg-[#13161C] dark:text-slate-200 dark:hover:bg-[#191E28] whitespace-nowrap min-h-[36px]"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                <span>{lang === 'id' ? 'Masuk' : 'Sign In'}</span>
+              </a>
+            )}
+
+            <a
               href={VZ_ECOSYSTEM_LINKS.ojsEngine}
               target="_blank"
               rel="noopener noreferrer"
@@ -162,6 +298,15 @@ export function JournalShell({ children }: { children: React.ReactNode }) {
                   )}
                 </Link>
               ))}
+              <a
+                href={VZ_ECOSYSTEM_LINKS.myAccount}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-1 flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-[#191E28]"
+              >
+                <span>Akun VZ</span>
+                <ArrowUpRight className="h-4 w-4" />
+              </a>
               <button
                 type="button"
                 onClick={() => {
@@ -208,8 +353,8 @@ export function JournalShell({ children }: { children: React.ReactNode }) {
               </p>
               <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                 {lang === 'id'
-                  ? 'Portal jurnal ilmiah akses terbuka, penelusuran Open DOI, dan studio sintesis riset AI pada infrastruktur Hybrid Serverless Cloudflare ekosistem vz.gay.'
-                  : 'Open-access academic journal portal, Open DOI discovery, and AI research synthesis studio running on Cloudflare Hybrid Serverless infrastructure.'}
+                  ? 'Portal jurnal ilmiah akses terbuka, penelusuran Open DOI, dan studio sintesis riset AI dalam ekosistem akademik vz.gay.'
+                  : 'Open-access academic journal portal, Open DOI discovery, and AI research synthesis studio in the vz.gay academic ecosystem.'}
               </p>
               <p className="mt-3 font-mono text-[11px] text-slate-500 dark:text-slate-400">
                 PT Galeri Langkah Bahagia Yuwana (galbay)
@@ -265,8 +410,8 @@ export function JournalShell({ children }: { children: React.ReactNode }) {
                 <Bookmark className="h-3.5 w-3.5" />
                 <span>{savedPapers.length} {lang === 'id' ? 'Tersimpan' : 'Saved'}</span>
               </Link>
-              <a href={VZ_ECOSYSTEM_LINKS.accounts} target="_blank" rel="noopener noreferrer" className="hover:text-slate-900 dark:hover:text-white">
-                VZ Account SSO
+              <a href={VZ_ECOSYSTEM_LINKS.myAccount} target="_blank" rel="noopener noreferrer" className="hover:text-slate-900 dark:hover:text-white">
+                Akun VZ
               </a>
             </div>
           </div>

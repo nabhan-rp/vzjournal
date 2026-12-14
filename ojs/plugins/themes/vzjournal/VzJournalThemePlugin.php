@@ -80,11 +80,13 @@ class VzJournalThemePlugin extends ThemePlugin
         }
 
         $portalUrl = (string) ($this->getOption('portalUrl') ?: (getenv('APP_PORTAL_URL') ?: 'https://journal.vz.gay'));
-        $auth0Domain = (string) (getenv('AUTH0_DOMAIN') ?: 'accounts.vz.gay');
-        $auth0Label = (string) (getenv('AUTH0_BUTTON_LABEL') ?: 'Continue with VZ Account');
+        $auth0Domain = (string) (getenv('VZ_ACCOUNTS_ISSUER') ?: getenv('AUTH0_DOMAIN') ?: 'accounts.vz.gay');
+        $auth0Label = (string) (getenv('AUTH0_BUTTON_LABEL') ?: 'Masuk dengan Akun VZ');
+        $myAccountUrl = (string) (getenv('VZ_MYACCOUNT_URL') ?: 'https://myaccount.vz.gay');
 
         $templateMgr->assign([
             'vzPortalUrl' => rtrim($portalUrl, '/'),
+            'vzMyAccountUrl' => rtrim($myAccountUrl, '/'),
             'vzLibraryUrl' => 'https://library.vz.gay',
             'vzScienceUrl' => 'https://science.vz.gay',
             'vzDeskUrl' => 'https://desk.vz.gay',

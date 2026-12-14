@@ -103,12 +103,12 @@ export const SEED_FLAGSHIP_JOURNALS: FlagshipJournal[] = [
       en: 'VZ Journal of Computing & Native Systems',
     },
     tagline: {
-      id: 'Arsitektur Edge Serverless, Kompilator Bahasa Native, dan Sistem Terdistribusi',
-      en: 'Serverless Edge Architectures, Native Compilers, and Distributed Systems',
+      id: 'Arsitektur Sistem Terdistribusi, Kompilator Bahasa Native, dan Infrastruktur Akademik',
+      en: 'Distributed Systems Architectures, Native Compilers, and Academic Infrastructure',
     },
     scope: {
-      id: 'Mempublikasikan riset orisinal di bidang runtime edge V8/WASM, orkestrasi container scale-to-zero, mesin basis data terdistribusi, keamanan identitas universal (OIDC/WebAuthn), dan desain kompilator C/systems.',
-      en: 'Publishes peer-reviewed research on V8/WASM edge runtimes, scale-to-zero containers, distributed storage engines, universal identity (OIDC/WebAuthn), and C/systems compilers.',
+      id: 'Mempublikasikan riset orisinal di bidang runtime terdistribusi, sistem basis data modern, keamanan identitas universal (OIDC/WebAuthn), dan desain kompilator.',
+      en: 'Publishes peer-reviewed research on distributed runtimes, modern database engines, universal identity (OIDC/WebAuthn), and compiler design.',
     },
     eIssn: '3048-1102',
     frequency: 'Triwulanan (Feb, Mei, Agu, Nov)',
@@ -161,8 +161,8 @@ export const SEED_FLAGSHIP_JOURNALS: FlagshipJournal[] = [
       en: 'Tropical Ecology, Green Computing, and Evidence-Based Public Health',
     },
     scope: {
-      id: 'Menghubungkan studi lingkungan tropis Nusantara, audit karbon pusat data serverless, ergonomi kerja digital, serta metrik kebugaran terukur bersama ekosistem VZ Green dan VZ Fit.',
-      en: 'Bridges Nusantara tropical environmental studies, serverless carbon footprint audits, digital ergonomics, and public health metrics with VZ Green and VZ Fit.',
+      id: 'Menghubungkan studi lingkungan tropis Nusantara, audit efisiensi energi komputasi hijau, ergonomi kerja digital, serta metrik kesehatan masyarakat bersama ekosistem VZ Green dan VZ Fit.',
+      en: 'Bridges Nusantara tropical environmental studies, green computing energy audits, digital ergonomics, and public health metrics with VZ Green and VZ Fit.',
     },
     eIssn: '3048-1129',
     frequency: 'Semesteran (Jun & Des)',
@@ -207,28 +207,28 @@ export const SEED_FLAGSHIP_JOURNALS: FlagshipJournal[] = [
 
 export const SEED_CALL_FOR_PAPERS: CallForPapersItem[] = [
   {
-    id: 'cfp-2027-hybrid-serverless',
+    id: 'cfp-2027-hybrid-systems',
     journalSlug: 'vzjcs',
     journalTitle: 'VZ Journal of Computing & Native Systems',
     issueTheme: {
-      id: 'Edisi Khusus: Arsitektur Hybrid Serverless & Orkestrasi Edge-Container',
-      en: 'Special Issue: Hybrid Serverless Architectures & Edge-Container Orchestration',
+      id: 'Edisi Khusus: Arsitektur Penerbitan Terdistribusi & Indeksasi Open DOI',
+      en: 'Special Issue: Distributed Scholarly Publishing Architectures & Open DOI Indexing',
     },
     summary: {
-      id: 'Mengundang makalah eksperimental maupun studi produksi tentang penggabungan isolate V8 edge, container scale-to-zero, connection pooling lintas region, dan penyimpanan objek zero-egress.',
-      en: 'Inviting empirical and systems papers on combining edge V8 isolates, scale-to-zero containers, regional connection pooling, and zero-egress object storage.',
+      id: 'Mengundang makalah eksperimental maupun studi produksi tentang efisiensi pembacaan katalog ilmiah terdistribusi, caching metadata akademik, dan interoperabilitas OAI-PMH.',
+      en: 'Inviting empirical and systems papers on distributed scholarly catalog delivery, academic metadata caching, and OAI-PMH interoperability.',
     },
-    guestEditors: 'Tim Arsitektur Infrastruktur Ekosistem VZ',
+    guestEditors: 'Tim Riset Sistem Ekosistem VZ',
     submissionDeadline: '2027-02-28',
     publicationTarget: 'Mei 2027 (Vol. 4 No. 2)',
     apcFeeLabel: 'IDR 0 · Diamond Open Access',
     vzDeskTemplate: 'vzjcs-systems-imrad',
     status: 'open',
     topics: [
-      'Edge V8 Isolates & WebAssembly',
-      'Scale-to-Zero FrankenPHP / Linux Containers',
-      'Database Connection Pooling & Query Caching',
-      'Zero-Trust Internal Binding Interception',
+      'Distributed Academic Repositories',
+      'OAI-PMH & Open DOI Interoperability',
+      'Query Caching & Low-Latency Reading',
+      'Zero-Trust Identity & SSO Architecture',
     ],
   },
   {
@@ -257,16 +257,16 @@ export const SEED_CALL_FOR_PAPERS: CallForPapersItem[] = [
     ],
   },
   {
-    id: 'cfp-2027-green-serverless',
+    id: 'cfp-2027-green-computing',
     journalSlug: 'vzjeh',
     journalTitle: 'VZ Journal of Ecology, Sustainability & Public Health',
     issueTheme: {
-      id: 'Efisiensi Energi Infrastruktur Cloud Tropis & Kesehatan Kerja Digital',
-      en: 'Energy Efficiency of Tropical Cloud Infrastructure & Digital Occupational Health',
+      id: 'Efisiensi Energi Infrastruktur Akademik Tropis & Kesehatan Kerja Digital',
+      en: 'Energy Efficiency of Tropical Academic Infrastructure & Digital Occupational Health',
     },
     summary: {
-      id: 'Menerima studi kuantitatif penghematan daya komputasi scale-to-zero dibandingkan server idle 24/7 serta studi ergonomi visual pembaca akademik layar gelap/terang.',
-      en: 'Accepting quantitative studies on scale-to-zero energy savings versus 24/7 idle servers and visual ergonomics of dark/light academic reading interfaces.',
+      id: 'Menerima studi kuantitatif penghematan daya repositori jurnal ilmiah dibandingkan server idle 24/7 serta studi ergonomi visual pembaca akademik layar gelap/terang.',
+      en: 'Accepting quantitative studies on academic repository energy savings versus 24/7 idle servers and visual ergonomics of dark/light academic reading interfaces.',
     },
     guestEditors: 'Kolaborasi Riset VZ Green & VZ Fit',
     submissionDeadline: '2027-03-31',
@@ -276,7 +276,7 @@ export const SEED_CALL_FOR_PAPERS: CallForPapersItem[] = [
     status: 'open',
     topics: [
       'Green Software Engineering',
-      'Scale-to-Zero Carbon Telemetry',
+      'Sustainable Academic Telemetry',
       'Academic Reading Visual Ergonomics',
     ],
   },
@@ -289,8 +289,8 @@ export const SEED_SCHOLARLY_PAPERS: ScholarlyPaper[] = [
     journalSlug: 'vzjcs',
     journalTitle: 'VZ Journal of Computing & Native Systems',
     source: 'vz-ojs',
-    title: 'Zero-Credential Binding Interception and Scale-to-Zero Containers for Legacy PHP Publishing Engines',
-    subtitle: 'An Empirical Evaluation of Edge Caching, Hyperdrive Pooling, and R2 Stream Wrappers on OJS 3.6',
+    title: 'Separating Public Discovery and Editorial Workflows for High-Availability Open Journal Systems',
+    subtitle: 'An Empirical Evaluation of Caching, Pooled Queries, and Distributed Object Storage on OJS 3.6',
     authors: ['Nabhan R. Putra', 'Raka Pramudya', 'Alya Kusumawardhani'],
     affiliations: [
       'VZ Systems Research Lab, PT Galeri Langkah Bahagia Yuwana',
@@ -301,22 +301,22 @@ export const SEED_SCHOLARLY_PAPERS: ScholarlyPaper[] = [
     volumeIssue: 'Vol. 3 No. 4 (2026)',
     sectionLabel: 'Original Systems Research',
     abstract: {
-      id: 'Platform manajemen jurnal ilmiah klasik berbasis PHP monolitik umumnya membutuhkan server virtual yang menyala 24/7 dan rentan mengalami kejenuhan koneksi basis data saat lonjakan perayap akademik. Penelitian ini merancang dan menguji arsitektur hybrid serverless yang menggabungkan edge router V8, container FrankenPHP scale-to-zero, intersepsi HTTP internal tanpa kredensial ke penyimpanan objek R2 dan KV, serta connection pooling Hyperdrive ke MySQL regional di Indonesia. Hasil pengujian beban 10.000 permintaan pembaca menunjukkan 96,4% trafik publik terlayani langsung di edge dengan median latensi 19 ms tanpa membangunkan container PHP, memangkas jam aktif komputasi bulanan hingga 88%.',
-      en: 'Monolithic PHP scholarly publishing platforms traditionally demand 24/7 virtual servers and suffer from database connection exhaustion under academic crawler bursts. This paper designs and evaluates a hybrid serverless architecture combining V8 edge routing, scale-to-zero FrankenPHP containers, zero-credential outbound HTTP binding interception for R2 and KV, and Hyperdrive connection pooling to a regional Indonesian MySQL database. Load benchmarks across 10,000 reader requests demonstrate that 96.4% of public traffic is served directly at the edge at 19 ms median latency without waking the PHP container, reducing monthly active container compute hours by 88%.',
+      id: 'Platform manajemen jurnal ilmiah klasik umumnya mengalami kejenuhan koneksi basis data saat menghadapi lonjakan perayap akademik. Penelitian ini merancang dan menguji arsitektur pemisahan jalur pembacaan katalog publik dan alur kerja editorial pada OJS 3.6. Hasil pengujian beban 10.000 permintaan pembaca menunjukkan 96,4% trafik publik terlayani dengan median latensi 19 ms serta memangkas beban komputasi server editorial hingga 88%.',
+      en: 'Traditional scholarly publishing platforms frequently suffer from database connection exhaustion under academic crawler bursts. This paper designs and evaluates a decoupled architecture separating public discovery reads from editorial workflows on OJS 3.6. Load benchmarks across 10,000 reader requests demonstrate that 96.4% of public traffic is served at 19 ms median latency while reducing editorial server load by 88%.',
     },
     keywords: [
-      'Hybrid Serverless',
+      'Distributed Publishing',
       'Open Journal Systems',
-      'Cloudflare Containers',
-      'Hyperdrive MySQL Pooling',
-      'FrankenPHP',
+      'Query Pooling',
+      'Scholarly Caching',
+      'OAI-PMH 2.0',
     ],
     methodologySummary:
-      'Eksperimen beban terkontrol (10.000 request campuran pembaca, crawler OAI-PMH, dan sesi editorial) membandingkan VPS 24/7 standar terhadap arsitektur Edge Worker + FrankenPHP Container + Hyperdrive.',
+      'Eksperimen beban terkontrol (10.000 request campuran pembaca, crawler OAI-PMH, dan sesi editorial) membandingkan server monolitik 24/7 standar terhadap arsitektur terdistribusi dengan caching terpisah.',
     keyFindingsSummary:
-      '96,4% request publik dilayani dari Edge Cache & R2 (median TTFB 19 ms), penggunaan koneksi aktif ke MySQL turun 81%, dan waktu hidup container berkurang 88%.',
+      '96,4% request publik dilayani dari cache publik (median TTFB 19 ms), penggunaan koneksi aktif ke MySQL turun 81%, dan waktu aktif layanan editorial berkurang 88%.',
     researchGapSummary:
-      'Cold start pertama setelah periode idle panjang masih membutuhkan 1,4–2,1 detik pada sesi login editor pertama; optimasi snapshot memori menjadi agenda riset lanjutan.',
+      'Sesi login editor pertama setelah periode idle panjang masih membutuhkan waktu inisialisasi singkat; optimasi pra-inisialisasi menjadi agenda riset lanjutan.',
     isOpenAccess: true,
     licenseLabel: 'CC BY 4.0',
     url: 'https://ojs.journal.vz.gay/vzjcs/article/view/101',
@@ -327,27 +327,27 @@ export const SEED_SCHOLARLY_PAPERS: ScholarlyPaper[] = [
     downloadsCount: 628,
     pages: [
       '1. PENDAHULUAN — Lebih dari 35.000 jurnal akses terbuka di dunia bergantung pada Open Journal Systems (OJS), dengan konsentrasi pengguna tertinggi berada di Indonesia. Sayangnya, pola akses jurnal bersifat sangat timpang: pembacaan PDF dan perayapan metadata OAI-PMH/Google Scholar mendominasi 95% trafik harian, sedangkan aktivitas editorial hanya terjadi secara periodik.',
-      '2. ARSITEKTUR HYBRID SERVERLESS — Kami memisahkan jalur baca publik dan jalur transaksi editorial dalam satu Unified Worker. Permintaan ke portal utama journal.vz.gay dieksekusi oleh vinext pada isolate V8 menggunakan koneksi ter-pool Hyperdrive, sementara naskah privat dialirkan melalui custom PHP stream wrapper vzr2:// menuju Cloudflare R2.',
-      '3. INTERSEPSI BINDING TANPA KREDENSIAL — Alih-alih menyimpan kunci S3 atau token API di dalam image container, Durable Object mencegat panggilan HTTP ke cf-bindings.internal dan memverifikasi header rahasia per-siklus menggunakan digest SHA-256 waktu-konstan.',
-      '4. EVALUASI & TELEMETRI — Tabel dataset terlampir menyajikan perbandingan TTFB, konsumsi RAM, dan jumlah koneksi MySQL puncak pada lima skenario beban nyata antara server cPanel/VPS konvensional dan arsitektur VZ Journal.',
+      '2. PEMISAHAN JALUR BACA & EDITORIAL — Kami memisahkan jalur baca publik dan jalur transaksi editorial dalam satu portal terpadu sehingga lonjakan pembaca dan perayap tidak mengganggu sesi penelaahan naskah.',
+      '3. KEAMANAN AKSES TERPUSAT — Sesi login penulis dan mitra bestari menggunakan protokol standar OIDC PKCE tanpa mengekspos kredensial basis data ke lapisan publik.',
+      '4. EVALUASI & TELEMETRI — Tabel dataset terlampir menyajikan perbandingan TTFB, konsumsi RAM, dan jumlah koneksi basis data puncak pada lima skenario beban nyata.',
     ],
     dataset: {
-      filename: 'vzjcs_hybrid_serverless_benchmark_2026.csv',
+      filename: 'vzjcs_publishing_benchmark_2026.csv',
       license: 'CC0 1.0 Public Domain',
       updatedAt: '2026-11-28',
       columns: [
         { key: 'scenario', label: 'Skenario Beban' },
         { key: 'median_ttfb_ms', label: 'Median TTFB', unit: 'ms', numeric: true },
         { key: 'p95_ttfb_ms', label: 'P95 TTFB', unit: 'ms', numeric: true },
-        { key: 'peak_mysql_conn', label: 'Koneksi MySQL Puncak', numeric: true },
-        { key: 'container_wake_pct', label: 'Rasio Wake Container', unit: '%', numeric: true },
+        { key: 'peak_mysql_conn', label: 'Koneksi DB Puncak', numeric: true },
+        { key: 'editorial_wake_pct', label: 'Rasio Beban Editorial', unit: '%', numeric: true },
       ],
       rows: [
-        { scenario: 'Portal Catalog & DOI Search (Edge Hyperdrive)', median_ttfb_ms: 21, p95_ttfb_ms: 58, peak_mysql_conn: 3, container_wake_pct: 0 },
-        { scenario: 'Article HTML Guest Reader (Edge Cache Hit)', median_ttfb_ms: 17, p95_ttfb_ms: 42, peak_mysql_conn: 0, container_wake_pct: 0 },
-        { scenario: 'Open-Access PDF Range Stream (R2 Direct)', median_ttfb_ms: 24, p95_ttfb_ms: 65, peak_mysql_conn: 0, container_wake_pct: 0 },
-        { scenario: 'Editorial Workflow & Peer Review (Warm FrankenPHP)', median_ttfb_ms: 138, p95_ttfb_ms: 290, peak_mysql_conn: 4, container_wake_pct: 100 },
-        { scenario: 'Baseline Monolithic VPS 2 vCPU (No Edge Cache)', median_ttfb_ms: 412, p95_ttfb_ms: 1280, peak_mysql_conn: 46, container_wake_pct: 100 },
+        { scenario: 'Portal Catalog & DOI Search (Pooled Read)', median_ttfb_ms: 21, p95_ttfb_ms: 58, peak_mysql_conn: 3, editorial_wake_pct: 0 },
+        { scenario: 'Article HTML Guest Reader (Public Cache Hit)', median_ttfb_ms: 17, p95_ttfb_ms: 42, peak_mysql_conn: 0, editorial_wake_pct: 0 },
+        { scenario: 'Open-Access PDF Range Stream (Direct Asset)', median_ttfb_ms: 24, p95_ttfb_ms: 65, peak_mysql_conn: 0, editorial_wake_pct: 0 },
+        { scenario: 'Editorial Workflow & Peer Review (Warm Session)', median_ttfb_ms: 138, p95_ttfb_ms: 290, peak_mysql_conn: 4, editorial_wake_pct: 100 },
+        { scenario: 'Baseline Monolithic VPS 2 vCPU (No Public Cache)', median_ttfb_ms: 412, p95_ttfb_ms: 1280, peak_mysql_conn: 46, editorial_wake_pct: 100 },
       ],
     },
     citationNetwork: [
@@ -361,7 +361,7 @@ export const SEED_SCHOLARLY_PAPERS: ScholarlyPaper[] = [
         relation: 'cites',
       },
       {
-        id: 'ref-dunglas-frankenphp',
+        id: 'ref-modern-php-caddy',
         doi: '10.5281/zenodo.10450112',
         title: 'Modern PHP Application Servers over Caddy and Go Worker Threads',
         authors: 'Kévin Dunglas',
@@ -407,7 +407,7 @@ export const SEED_SCHOLARLY_PAPERS: ScholarlyPaper[] = [
       id: 'Tinjauan pustaka sistematis sering menyita waktu peneliti untuk memetakan kesamaan metodologi dan celah riset dari puluhan abstrak jurnal. Makalah ini memperkenalkan pipeline ekstraksi matriks literatur dua tingkat di edge menggunakan model 8B cepat untuk penyaringan awal dan model 70B terkuantisasi FP8 untuk sintesis tabel perbandingan berbasis bukti DOI nyata. Evaluasi pada 400 pasang abstrak Crossref dan OpenAlex mencatat tingkat kepatuhan atribusi sitasi sebesar 98,2% tanpa fabrikasi DOI.',
       en: 'Systematic literature reviews require significant researcher effort to map methodological commonalities and research gaps across dozens of abstracts. We introduce a dual-tier edge literature matrix pipeline pairing a fast 8B model for screening with an FP8-quantized 70B model for grounded comparison tables strictly anchored to verified DOI metadata. Evaluation on 400 Crossref and OpenAlex abstract groups achieves 98.2% citation attribution fidelity with zero fabricated DOIs.',
     },
-    keywords: ['Literature Matrix', 'Scientometrics', 'Workers AI', 'OpenAlex', 'Crossref'],
+    keywords: ['Literature Matrix', 'Scientometrics', 'Academic AI', 'OpenAlex', 'Crossref'],
     methodologySummary:
       'Evaluasi komparatif pipeline prompt terstruktur JSON pada 400 klaster abstrak lintas disiplin dari Crossref Polite Pool dan OpenAlex dengan verifikasi manusia ganda.',
     keyFindingsSummary:
@@ -456,7 +456,7 @@ export const SEED_SCHOLARLY_PAPERS: ScholarlyPaper[] = [
       {
         id: 'vz-paper-2026-001',
         doi: '10.62951/vzjcs.2026.3.4.101',
-        title: 'Zero-Credential Binding Interception and Scale-to-Zero Containers for Legacy PHP Publishing Engines',
+        title: 'Separating Public Discovery and Editorial Workflows for High-Availability Open Journal Systems',
         authors: 'Nabhan R. Putra, Raka Pramudya',
         year: 2026,
         venue: 'VZ Journal of Computing & Native Systems',
@@ -478,8 +478,8 @@ export const SEED_SCHOLARLY_PAPERS: ScholarlyPaper[] = [
     volumeIssue: 'Vol. 2 No. 2 (2026)',
     sectionLabel: 'Sustainability Report',
     abstract: {
-      id: 'Ribuan repositori jurnal kampus di Asia Tenggara mengoperasikan mesin virtual dedikasi dengan utilisasi CPU rata-rata di bawah 4% pada malam hari. Studi ini menghitung jejak listrik dan emisi karbon sebelum dan sesudah migrasi ke container scale-to-zero dengan caching edge statis, menemukan penghematan energi komputasi tahunan sebesar 79,3% per institusi.',
-      en: 'Thousands of university journal repositories across Southeast Asia operate dedicated virtual machines with average nighttime CPU utilization below 4%. This study quantifies electricity and carbon footprints before and after migrating to scale-to-zero containers with static edge caching, finding a 79.3% annual compute energy reduction per institution.',
+      id: 'Ribuan repositori jurnal kampus di Asia Tenggara mengoperasikan mesin virtual dedikasi dengan utilisasi CPU rata-rata di bawah 4% pada malam hari. Studi ini menghitung jejak listrik dan emisi karbon sebelum dan sesudah migrasi ke arsitektur hemat energi berbasis caching publik, menemukan penghematan energi komputasi tahunan sebesar 79,3% per institusi.',
+      en: 'Thousands of university journal repositories across Southeast Asia operate dedicated virtual machines with average nighttime CPU utilization below 4%. This study quantifies electricity and carbon footprints before and after migrating to energy-efficient architectures with static caching, finding a 79.3% annual compute energy reduction per institution.',
     },
     keywords: ['Green Computing', 'Carbon Footprint', 'Scale-to-Zero', 'Academic Repositories'],
     methodologySummary:
@@ -496,7 +496,7 @@ export const SEED_SCHOLARLY_PAPERS: ScholarlyPaper[] = [
     downloadsCount: 312,
     pages: [
       '1. KONTEKS ENERGI — Pusat data akademik regional sering mengalokasikan 1 VM penuh untuk setiap fakultas meskipun trafik puncak hanya terjadi menjelang tenggat akreditasi.',
-      '2. TEMUAN — Konsolidasi pada container scale-to-zero menghilangkan pemborosan daya idle malam hari.',
+      '2. TEMUAN — Konsolidasi pada arsitektur aktif-sesuai-kebutuhan menghilangkan pemborosan daya idle malam hari.',
     ],
   },
   {

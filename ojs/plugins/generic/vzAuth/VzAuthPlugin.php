@@ -41,23 +41,23 @@ class VzAuthPlugin extends GenericPlugin
 
     private function getDomain(): string
     {
-        $raw = trim((string) (getenv('AUTH0_DOMAIN') ?: 'accounts.vz.gay'));
+        $raw = trim((string) (getenv('VZ_ACCOUNTS_ISSUER') ?: getenv('AUTH0_DOMAIN') ?: 'accounts.vz.gay'));
         return preg_replace('#^https?://#i', '', rtrim($raw, '/')) ?: 'accounts.vz.gay';
     }
 
     private function getClientId(): string
     {
-        return trim((string) (getenv('AUTH0_CLIENT_ID') ?: ''));
+        return trim((string) (getenv('VZ_OIDC_CLIENT_ID') ?: getenv('AUTH0_CLIENT_ID') ?: 'vzjournal'));
     }
 
     private function getClientSecret(): string
     {
-        return trim((string) (getenv('AUTH0_CLIENT_SECRET') ?: ''));
+        return trim((string) (getenv('VZ_OIDC_CLIENT_SECRET') ?: getenv('AUTH0_CLIENT_SECRET') ?: ''));
     }
 
     private function getButtonLabel(): string
     {
-        return trim((string) (getenv('AUTH0_BUTTON_LABEL') ?: 'Continue with VZ Account'));
+        return trim((string) (getenv('AUTH0_BUTTON_LABEL') ?: 'Masuk dengan Akun VZ'));
     }
 
     /**
@@ -116,7 +116,7 @@ HTML;
         }
 
         $request = Application::get()->getRequest();
-        $callbackUrl = rtrim($request->getBaseUrl(), '/') . '/index.php/index/vzauth/callback';
+        $callbackUrl = rtrim($request->getBaseUrl(), '/') . '/auth/callback';
         $domain = $this->getDomain();
         $clientId = $this->getClientId();
 
@@ -128,7 +128,7 @@ HTML;
             $_SESSION['vzauth_state'] = $state;
             $_SESSION['vzauth_verifier'] = $verifier;
 
-            $authorizeUrl = 'https://' . $domain . '/authorize?' . http_build_query([
+            $authorizeUrl = 'https://' . $domain . '/oauth/authorize?' . http_build_query([
                 'response_type' => 'code',
                 'client_id' => $clientId,
                 'redirect_uri' => $callbackUrl,
@@ -155,6 +155,20 @@ HTML;
                 exit;
             }
 
+            $exchangeToken = static function (array $payload) use ($domain): ?string {
+                $tokenCtx = stream_context_create([
+                    'http' => [
+                        'method' => 'POST',
+                        'header' => "Content-Type: application/x-www-form-urlencoded\r\nAccept: application/json",
+                        'content' => http_build_query($payload),
+                        'ignore_errors' => true,
+                        'timeout' => 15,
+                    ],
+                ]);
+                $raw = @file_get_contents('https://' . $domain . '/oauth/token', false, $tokenCtx);
+                return is_string($raw) ? $raw : null;
+            };
+
             $tokenPayload = [
                 'grant_type' => 'authorization_code',
                 'client_id' => $clientId,
@@ -166,16 +180,19 @@ HTML;
                 $tokenPayload['client_secret'] = $this->getClientSecret();
             }
 
-            $tokenCtx = stream_context_create([
-                'http' => [
-                    'method' => 'POST',
-                    'header' => "Content-Type: application/json\r\nAccept: application/json",
-                    'content' => json_encode($tokenPayload, JSON_THROW_ON_ERROR),
-                    'timeout' => 15,
-                ],
-            ]);
-            $tokenRaw = @file_get_contents('https://' . $domain . '/oauth/token', false, $tokenCtx);
+            $tokenRaw = $exchangeToken($tokenPayload);
             $tokenData = is_string($tokenRaw) ? json_decode($tokenRaw, true) : null;
+            if (
+                isset($tokenPayload['client_secret']) &&
+                is_array($tokenData) &&
+                empty($tokenData['access_token']) &&
+                str_contains((string) ($tokenData['error_description'] ?? ''), 'client_secret_hash is not configured')
+            ) {
+                unset($tokenPayload['client_secret']);
+                $tokenRaw = $exchangeToken($tokenPayload);
+                $tokenData = is_string($tokenRaw) ? json_decode($tokenRaw, true) : null;
+            }
+
             $accessToken = is_array($tokenData) ? (string) ($tokenData['access_token'] ?? '') : '';
 
             if ($accessToken === '') {
@@ -190,10 +207,12 @@ HTML;
                     'timeout' => 15,
                 ],
             ]);
-            $userRaw = @file_get_contents('https://' . $domain . '/userinfo', false, $userCtx);
+            $userRaw = @file_get_contents('https://' . $domain . '/oauth/userinfo', false, $userCtx);
             $profile = is_string($userRaw) ? json_decode($userRaw, true) : null;
 
             $email = is_array($profile) ? strtolower(trim((string) ($profile['email'] ?? ''))) : '';
+            $vzMail = is_array($profile) ? strtolower(trim((string) ($profile['vz_mail'] ?? ''))) : '';
+            $preferredUsername = is_array($profile) ? strtolower(trim((string) ($profile['preferred_username'] ?? ''))) : '';
             $emailVerified = is_array($profile) && (bool) ($profile['email_verified'] ?? false);
 
             if ($email === '' || !$emailVerified) {
@@ -201,7 +220,20 @@ HTML;
                 exit;
             }
 
-            $user = Repo::user()->getByEmail($email, true);
+            $candidateEmails = array_values(array_unique(array_filter([
+                $email,
+                $vzMail,
+                $preferredUsername !== '' ? $preferredUsername . '@vz.gay' : '',
+                $preferredUsername !== '' ? $preferredUsername . '@imy.li' : '',
+            ])));
+
+            $user = null;
+            foreach ($candidateEmails as $candidate) {
+                $user = Repo::user()->getByEmail($candidate, true);
+                if ($user) {
+                    break;
+                }
+            }
             if (!$user) {
                 $baseUsername = preg_replace('/[^a-z0-9_]/', '', strtolower(explode('@', $email)[0])) ?: 'vzauthor';
                 $username = substr($baseUsername, 0, 20) . substr(bin2hex(random_bytes(3)), 0, 5);

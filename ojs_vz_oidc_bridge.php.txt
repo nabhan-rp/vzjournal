@@ -1,0 +1,132 @@
+<?php
+/**
+ * VZ Account OIDC PKCE (S256) Helper Reference for OJS 3.6 (`ojs.journal.vz.gay`).
+ *
+ * Stored intentionally as `.php.txt` in the repository root for reference / external PHP OJS deployments;
+ * the active OJS 3.6 container plugin lives at `ojs/plugins/generic/vzAuth/VzAuthPlugin.php`.
+ *
+ * Issuer:            https://accounts.vz.gay
+ * Client ID:         vzjournal
+ * Allowed Callback:  https://ojs.journal.vz.gay/auth/callback
+ * Account Portal:    https://myaccount.vz.gay
+ */
+
+declare(strict_types=1);
+
+final class VzOidcBridgeReference
+{
+    public const ISSUER = 'https://accounts.vz.gay';
+    public const ACCOUNT_PORTAL_URL = 'https://myaccount.vz.gay';
+    public const CLIENT_ID = 'vzjournal';
+    public const REDIRECT_URI = 'https://ojs.journal.vz.gay/auth/callback';
+
+    /**
+     * Generates a cryptographically secure PKCE verifier, S256 challenge, and CSRF state.
+     *
+     * @return array{state: string, code_verifier: string, code_challenge: string, authorize_url: string}
+     */
+    public static function buildAuthorizeRequest(string $clientId = self::CLIENT_ID, string $redirectUri = self::REDIRECT_URI): array
+    {
+        $state = bin2hex(random_bytes(16));
+        $codeVerifier = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $codeChallenge = rtrim(strtr(base64_encode(hash('sha256', $codeVerifier, true)), '+/', '-_'), '=');
+
+        $authorizeUrl = self::ISSUER . '/oauth/authorize?' . http_build_query([
+            'response_type' => 'code',
+            'client_id' => $clientId,
+            'redirect_uri' => $redirectUri,
+            'scope' => 'openid profile email',
+            'state' => $state,
+            'code_challenge' => $codeChallenge,
+            'code_challenge_method' => 'S256',
+        ]);
+
+        return [
+            'state' => $state,
+            'code_verifier' => $codeVerifier,
+            'code_challenge' => $codeChallenge,
+            'authorize_url' => $authorizeUrl,
+        ];
+    }
+
+    /**
+     * Exchanges authorization code + PKCE verifier at `https://accounts.vz.gay/oauth/token`
+     * and resolves the verified user profile from `https://accounts.vz.gay/oauth/userinfo`.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function exchangeAndFetchUserInfo(
+        string $code,
+        string $codeVerifier,
+        ?string $clientSecret = null,
+        string $clientId = self::CLIENT_ID,
+        string $redirectUri = self::REDIRECT_URI
+    ): ?array {
+        $payload = [
+            'grant_type' => 'authorization_code',
+            'client_id' => $clientId,
+            'code' => $code,
+            'redirect_uri' => $redirectUri,
+            'code_verifier' => $codeVerifier,
+        ];
+        if ($clientSecret !== null && trim($clientSecret) !== '') {
+            $payload['client_secret'] = trim($clientSecret);
+        }
+
+        $tokenCtx = stream_context_create([
+            'http' => [
+                'method' => 'POST',
+                'header' => "Content-Type: application/x-www-form-urlencoded\r\nAccept: application/json",
+                'content' => http_build_query($payload),
+                'timeout' => 15,
+            ],
+        ]);
+        $tokenRaw = @file_get_contents(self::ISSUER . '/oauth/token', false, $tokenCtx);
+        $tokenData = is_string($tokenRaw) ? json_decode($tokenRaw, true) : null;
+        $accessToken = is_array($tokenData) ? (string) ($tokenData['access_token'] ?? '') : '';
+        if ($accessToken === '') {
+            return null;
+        }
+
+        $userCtx = stream_context_create([
+            'http' => [
+                'method' => 'GET',
+                'header' => "Authorization: Bearer {$accessToken}\r\nAccept: application/json",
+                'timeout' => 15,
+            ],
+        ]);
+        $userRaw = @file_get_contents(self::ISSUER . '/oauth/userinfo', false, $userCtx);
+        $profile = is_string($userRaw) ? json_decode($userRaw, true) : null;
+        return is_array($profile) ? $profile : null;
+    }
+
+    /**
+     * Resolves candidate scholarly lookup identifiers (primary email, @vz.gay alias, ORCID iD)
+     * for read-only author/reviewer catalog matching without mutating core OJS tables.
+     *
+     * @param array<string, mixed> $profile
+     * @return array{emails: array<int, string>, orcid: string|null, myAccountUrl: string}
+     */
+    public static function extractScholarLookupKeys(array $profile): array
+    {
+        $email = strtolower(trim((string) ($profile['email'] ?? '')));
+        $vzMail = strtolower(trim((string) ($profile['vz_mail'] ?? '')));
+        $username = strtolower(trim((string) ($profile['preferred_username'] ?? '')));
+
+        $emails = array_values(array_unique(array_filter([
+            $email,
+            $vzMail,
+            $username !== '' ? $username . '@vz.gay' : '',
+            $username !== '' ? $username . '@imy.li' : '',
+        ])));
+
+        $orcidRaw = (string) ($profile['orcid'] ?? '');
+        $orcid = preg_match('/(\d{4}-\d{4}-\d{4}-\d{3}[\dX])/i', $orcidRaw, $m) ? strtoupper($m[1]) : null;
+
+        return [
+            'emails' => $emails,
+            'orcid' => $orcid,
+            'myAccountUrl' => self::ACCOUNT_PORTAL_URL,
+        ];
+    }
+}

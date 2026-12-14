@@ -42,6 +42,7 @@ export const VZ_ECOSYSTEM_LINKS = {
   green: 'https://green.vz.gay',
   fit: 'https://fit.vz.gay',
   accounts: 'https://accounts.vz.gay',
+  myAccount: 'https://myaccount.vz.gay',
   support: 'https://support.vz.gay',
 } as const;
 

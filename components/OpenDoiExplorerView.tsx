@@ -250,7 +250,7 @@ export function OpenDoiExplorerView({
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-purple-700 dark:text-purple-300">
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>Workers AI Research Overview</span>
+                <span>{lang === 'id' ? 'Ringkasan Riset AI' : 'AI Research Overview'}</span>
               </span>
               <Link
                 href="/matrix"

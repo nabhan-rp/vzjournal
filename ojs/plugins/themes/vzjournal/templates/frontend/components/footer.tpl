@@ -11,7 +11,7 @@
 					{if $currentContext}{$currentContext->getLocalizedName()|escape}{else}VZ Journal Publishing{/if}
 				</strong>
 				<p style="margin:0 0 0.75rem;">
-					Penerbitan jurnal ilmiah akses terbuka berbasis Open Journal Systems (OJS 3.6) pada infrastruktur Hybrid Serverless Cloudflare ekosistem <strong>vz.gay</strong>.
+					Penerbitan jurnal ilmiah akses terbuka berbasis Open Journal Systems (OJS 3.6) pada ekosistem akademik <strong>vz.gay</strong>.
 				</p>
 				<p class="vz-mono" style="font-size:0.74rem;margin:0;">
 					{$vzCompanyName|escape|default:"PT Galeri Langkah Bahagia Yuwana (galbay)"}
@@ -36,6 +36,7 @@
 					<a href="{$vzDeskUrl|escape|default:"https://desk.vz.gay"}" target="_blank" rel="noopener">VZ Desk Manuscript Studio (desk.vz.gay)</a>
 					<a href="{$vzForumUrl|escape|default:"https://forum.vz.gay"}" target="_blank" rel="noopener">VZ Academic Forum (forum.vz.gay)</a>
 					<a href="{$vzSearchUrl|escape|default:"https://search.vz.gay"}" target="_blank" rel="noopener">VZ Search Engine (search.vz.gay)</a>
+					<a href="{$vzMyAccountUrl|escape|default:"https://myaccount.vz.gay"}" target="_blank" rel="noopener">Akun VZ (myaccount.vz.gay)</a>
 				</div>
 			</div>
 		</div>

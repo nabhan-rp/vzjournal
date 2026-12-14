@@ -121,6 +121,7 @@
 
   // Worker-to-Worker Service Bindings across the vz.gay ecosystem (same Cloudflare account)
   "services": [
+    { "binding": "VZACCOUNTS", "service": "vzaccounts" },
     { "binding": "VZLIBRARY_SERVICE", "service": "vzlibrary" },
     { "binding": "VZDESK_SERVICE", "service": "vzdesk" },
     { "binding": "VZBUILDER_SERVICE", "service": "vzbuilder" },
@@ -134,9 +135,13 @@
     "APP_OJS_ALIAS": "ojs.jurnal.vz.gay",
     "CONTAINER_SLEEP_AFTER_SECONDS": "120",
     "GUEST_CACHE_TTL_SECONDS": "45",
+    "VZ_ACCOUNTS_ISSUER": "https://accounts.vz.gay",
+    "VZ_MYACCOUNT_URL": "https://myaccount.vz.gay",
+    "VZ_OIDC_CLIENT_ID": "vzjournal",
+    "VZ_OIDC_SCOPE": "openid profile email",
     "AUTH0_DOMAIN": "accounts.vz.gay",
     "AUTH0_CLIENT_ID": "bhUmdBGTt9Tw39USPrbjhmnfR2f0zaJt",
-    "AUTH0_BUTTON_LABEL": "Continue with VZ Account",
+    "AUTH0_BUTTON_LABEL": "Masuk dengan Akun VZ",
     "VZ_LIBRARY_ORIGIN": "https://library.vz.gay",
     "VZ_SCIENCE_ORIGIN": "https://science.vz.gay",
     "VZ_DESK_ORIGIN": "https://desk.vz.gay",
@@ -159,6 +164,9 @@
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
+    "issues": {
+      "enabled": true
+    },
     "logs": {
       "enabled": true,
       "head_sampling_rate": 1,
