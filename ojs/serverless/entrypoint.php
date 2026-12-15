@@ -109,6 +109,43 @@ if (!$bindingsClient->isLocal() && in_array($_SERVER['REQUEST_METHOD'] ?? 'GET',
     });
 }
 
+// Helper: open direct mysqli connection to the OJS database when credentials are present
+$vzjournalOpenMysqli = static function (): ?\mysqli {
+    if (!function_exists('mysqli_init')) {
+        return null;
+    }
+
+    $dbHost = trim((string) (getenv('OJS_DB_HOST') ?: ''));
+    $dbPort = (int) (getenv('OJS_DB_PORT') ?: '3306');
+    $dbName = trim((string) (getenv('OJS_DB_NAME') ?: ''));
+    $dbUser = trim((string) (getenv('OJS_DB_USER') ?: ''));
+    $dbPass = trim((string) (getenv('OJS_DB_PASSWORD') ?: ''));
+    $dbSsl = in_array(strtolower(trim((string) (getenv('OJS_DB_SSL') ?: 'false'))), ['1', 'true', 'on', 'yes'], true);
+
+    if ($dbHost === '' || $dbName === '' || $dbUser === '') {
+        return null;
+    }
+
+    $mysqli = mysqli_init();
+    if (!$mysqli instanceof \mysqli) {
+        return null;
+    }
+
+    $mysqli->options(MYSQLI_OPT_CONNECT_TIMEOUT, 8);
+    $flags = 0;
+    if ($dbSsl) {
+        $mysqli->ssl_set(null, null, '/etc/ssl/certs/ca-certificates.crt', null, null);
+        $flags = MYSQLI_CLIENT_SSL | MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT;
+    }
+
+    if (!@$mysqli->real_connect($dbHost, $dbUser, $dbPass, $dbName, $dbPort > 0 ? $dbPort : 3306, null, $flags)) {
+        @$mysqli->close();
+        return null;
+    }
+
+    return $mysqli;
+};
+
 // 4b. Protect OJS initial web installation POST & auto-clean partial tables from interrupted runs
 $ojsInstalledOff = in_array(strtolower(trim((string) (getenv('OJS_INSTALLED') ?: 'On'))), ['0', 'false', 'off', 'no'], true);
 if ($ojsInstalledOff && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && str_ends_with($requestPath, '/install/install')) {
@@ -116,61 +153,141 @@ if ($ojsInstalledOff && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && str_end
     @set_time_limit(600);
 
     try {
-        $dbHost = trim((string) (getenv('OJS_DB_HOST') ?: ''));
-        $dbPort = (int) (getenv('OJS_DB_PORT') ?: '3306');
-        $dbName = trim((string) (getenv('OJS_DB_NAME') ?: ''));
-        $dbUser = trim((string) (getenv('OJS_DB_USER') ?: ''));
-        $dbPass = trim((string) (getenv('OJS_DB_PASSWORD') ?: ''));
-        $dbSsl = in_array(strtolower(trim((string) (getenv('OJS_DB_SSL') ?: 'false'))), ['1', 'true', 'on', 'yes'], true);
-
-        if ($dbHost !== '' && $dbName !== '' && $dbUser !== '' && function_exists('mysqli_init')) {
-            $mysqli = mysqli_init();
-            if ($mysqli instanceof \mysqli) {
-                $mysqli->options(MYSQLI_OPT_CONNECT_TIMEOUT, 8);
-                $flags = 0;
-                if ($dbSsl) {
-                    $mysqli->ssl_set(null, null, '/etc/ssl/certs/ca-certificates.crt', null, null);
-                    $flags = MYSQLI_CLIENT_SSL | MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT;
+        $mysqli = $vzjournalOpenMysqli();
+        if ($mysqli instanceof \mysqli) {
+            $tables = [];
+            $res = @$mysqli->query('SHOW TABLES');
+            if ($res instanceof \mysqli_result) {
+                while ($row = $res->fetch_row()) {
+                    if (isset($row[0]) && is_string($row[0]) && $row[0] !== '') {
+                        $tables[] = $row[0];
+                    }
                 }
-                if (@$mysqli->real_connect($dbHost, $dbUser, $dbPass, $dbName, $dbPort > 0 ? $dbPort : 3306, null, $flags)) {
-                    $tables = [];
-                    $res = @$mysqli->query('SHOW TABLES');
-                    if ($res instanceof \mysqli_result) {
-                        while ($row = $res->fetch_row()) {
-                            if (isset($row[0]) && is_string($row[0]) && $row[0] !== '') {
-                                $tables[] = $row[0];
-                            }
-                        }
-                        $res->free();
-                    }
+                $res->free();
+            }
 
-                    if ($tables !== []) {
-                        $installDone = false;
-                        if (in_array('versions', $tables, true)) {
-                            $vRes = @$mysqli->query("SELECT COUNT(*) AS c FROM `versions` WHERE `product` = 'ojs2' AND `current` = 1");
-                            if ($vRes instanceof \mysqli_result) {
-                                $vRow = $vRes->fetch_row();
-                                $installDone = isset($vRow[0]) && ((int) $vRow[0]) >= 1;
-                                $vRes->free();
-                            }
-                        }
-
-                        if (!$installDone) {
-                            @$mysqli->query('SET FOREIGN_KEY_CHECKS = 0');
-                            foreach ($tables as $tbl) {
-                                $safeTbl = str_replace('`', '``', $tbl);
-                                @$mysqli->query("DROP TABLE IF EXISTS `{$safeTbl}`");
-                            }
-                            @$mysqli->query('SET FOREIGN_KEY_CHECKS = 1');
-                            error_log('[vzjournal-install] Dropped ' . count($tables) . ' leftover partial tables before clean reinstall.');
-                        }
+            if ($tables !== []) {
+                $installDone = false;
+                if (in_array('versions', $tables, true)) {
+                    $vRes = @$mysqli->query("SELECT COUNT(*) AS c FROM `versions` WHERE `product` = 'ojs2' AND `current` = 1");
+                    if ($vRes instanceof \mysqli_result) {
+                        $vRow = $vRes->fetch_row();
+                        $installDone = isset($vRow[0]) && ((int) $vRow[0]) >= 1;
+                        $vRes->free();
                     }
-                    @$mysqli->close();
+                }
+
+                if (!$installDone) {
+                    @$mysqli->query('SET FOREIGN_KEY_CHECKS = 0');
+                    foreach ($tables as $tbl) {
+                        $safeTbl = str_replace('`', '``', $tbl);
+                        @$mysqli->query("DROP TABLE IF EXISTS `{$safeTbl}`");
+                    }
+                    @$mysqli->query('SET FOREIGN_KEY_CHECKS = 1');
+                    error_log('[vzjournal-install] Dropped ' . count($tables) . ' leftover partial tables before clean reinstall.');
                 }
             }
+            @$mysqli->close();
         }
     } catch (\Throwable $cleanupErr) {
         error_log('[vzjournal-install] Partial-table check warning: ' . $cleanupErr->getMessage());
+    }
+}
+
+// 4c. Auto-register & enable built-in `vzAuth` SSO/Turnstile plugin once per container boot
+$vzAuthBootMarker = '/tmp/.vzauth_bootstrapped';
+$vzAuthDir = $ojsRoot . '/plugins/generic/vzAuth';
+$vzSsoDisabled = in_array(strtolower(trim((string) (getenv('VZ_SSO_DISABLED') ?: 'false'))), ['1', 'true', 'on', 'yes'], true);
+if (
+    !$ojsInstalledOff &&
+    !$vzSsoDisabled &&
+    !is_file($vzAuthBootMarker) &&
+    is_dir($vzAuthDir) &&
+    is_file($ojsRoot . '/lib/pkp/includes/bootstrap.php')
+) {
+    try {
+        $mysqli = $vzjournalOpenMysqli();
+        if ($mysqli instanceof \mysqli) {
+            $versionsTable = @$mysqli->query("SHOW TABLES LIKE 'versions'");
+            $hasVersionsTbl = $versionsTable instanceof \mysqli_result && $versionsTable->num_rows > 0;
+            if ($versionsTable instanceof \mysqli_result) {
+                $versionsTable->free();
+            }
+
+            $settingsTable = @$mysqli->query("SHOW TABLES LIKE 'plugin_settings'");
+            $hasSettingsTbl = $settingsTable instanceof \mysqli_result && $settingsTable->num_rows > 0;
+            if ($settingsTable instanceof \mysqli_result) {
+                $settingsTable->free();
+            }
+
+            if ($hasVersionsTbl && $hasSettingsTbl) {
+                $vCheck = @$mysqli->query(
+                    "SELECT 1 FROM `versions` WHERE `product_type` = 'plugins.generic' AND `product` = 'vzAuth' AND `current` = 1 LIMIT 1"
+                );
+                $hasVersion = $vCheck instanceof \mysqli_result && $vCheck->num_rows > 0;
+                if ($vCheck instanceof \mysqli_result) {
+                    $vCheck->free();
+                }
+
+                $sCheck = @$mysqli->query(
+                    "SELECT `setting_value` FROM `plugin_settings` WHERE `plugin_name` = 'vzauthplugin' AND `setting_name` = 'enabled' LIMIT 1"
+                );
+                $hasEnabledSetting = $sCheck instanceof \mysqli_result && $sCheck->num_rows > 0;
+                if ($sCheck instanceof \mysqli_result) {
+                    $sCheck->free();
+                }
+
+                @$mysqli->close();
+
+                if ($hasVersion && $hasEnabledSetting) {
+                    @touch($vzAuthBootMarker);
+                } else {
+                    $prevCwd = getcwd();
+                    chdir($ojsRoot);
+
+                    $vCode = 0;
+                    if (!$hasVersion && is_file($ojsRoot . '/lib/pkp/tools/installPluginVersion.php')) {
+                        $vOut = [];
+                        exec(
+                            'php ' . escapeshellarg($ojsRoot . '/lib/pkp/tools/installPluginVersion.php') .
+                            ' ' . escapeshellarg($vzAuthDir . '/version.xml') . ' 2>&1',
+                            $vOut,
+                            $vCode
+                        );
+                        if ($vCode !== 0) {
+                            error_log('[vzjournal-vzauth] installPluginVersion warning: ' . implode(' | ', array_slice($vOut, -5)));
+                        }
+                    }
+
+                    $eCode = 0;
+                    if (!$hasEnabledSetting && is_file(__DIR__ . '/ensure-vzauth.php')) {
+                        $eOut = [];
+                        exec('php ' . escapeshellarg(__DIR__ . '/ensure-vzauth.php') . ' 2>&1', $eOut, $eCode);
+                        if ($eCode !== 0) {
+                            error_log('[vzjournal-vzauth] ensure-vzauth warning: ' . implode(' | ', array_slice($eOut, -5)));
+                        }
+                    }
+
+                    foreach (['fc-pluginSettings-*', 'fc-versions-*'] as $pattern) {
+                        foreach (glob($ojsRoot . '/cache/' . $pattern) ?: [] as $cacheFile) {
+                            @unlink($cacheFile);
+                        }
+                    }
+
+                    if ($prevCwd !== false) {
+                        chdir($prevCwd);
+                    }
+
+                    if ($vCode === 0 && $eCode === 0) {
+                        @touch($vzAuthBootMarker);
+                    }
+                }
+            } else {
+                @$mysqli->close();
+            }
+        }
+    } catch (\Throwable $vzAuthErr) {
+        error_log('[vzjournal-vzauth] Bootstrap warning: ' . $vzAuthErr->getMessage());
     }
 }
 

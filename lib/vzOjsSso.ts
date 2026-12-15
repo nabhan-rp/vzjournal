@@ -1032,3 +1032,165 @@ export async function handleOjsEdgeSsoRoute(
 
   return null;
 }
+
+export interface OjsAuthPageMeta {
+  kind: 'login' | 'register' | 'lost_password';
+  turnstileAction: 'ojs_login' | 'ojs_register' | 'ojs_lost_password';
+}
+
+export function resolveOjsAuthPageKind(pathname: string): OjsAuthPageMeta | null {
+  if (/\/login\/(?:lostPassword|requestResetPassword)\/?$/i.test(pathname)) {
+    return { kind: 'lost_password', turnstileAction: 'ojs_lost_password' };
+  }
+  if (/\/login(?:\/(?:index|signIn))?\/?$/i.test(pathname)) {
+    return { kind: 'login', turnstileAction: 'ojs_login' };
+  }
+  if (/\/user\/register(?:User)?\/?$/i.test(pathname)) {
+    return { kind: 'register', turnstileAction: 'ojs_register' };
+  }
+  return null;
+}
+
+function serializeSafeInlineJson(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, '\\u003c');
+}
+
+/**
+ * Edge HTMLRewriter fallback for OJS 3.6 auth pages (`/login`, `/user/register`, `/login/lostPassword`).
+ * No-ops when VzAuthPlugin already rendered `.vz-sso-box` and Turnstile; guarantees Akun VZ SSO card
+ * and `.cf-turnstile` widget are present before `</body>` if OJS template hooks are inactive.
+ */
+export function injectOjsEdgeAuthFallback(
+  response: Response,
+  pathname: string,
+  canonicalHost: string,
+  env: Env,
+): Response {
+  const authPage = resolveOjsAuthPageKind(pathname);
+  if (!authPage) {
+    return response;
+  }
+
+  const siteKey = (env.TURNSTILE_SITE_KEY ?? '').trim() || TURNSTILE_SITE_KEY;
+  const buttonLabel = (env.AUTH0_BUTTON_LABEL ?? '').trim() || 'Masuk dengan Akun VZ';
+  const ssoStartUrl = `https://${canonicalHost}/auth/login`;
+  const setupPasswordUrl = `https://${canonicalHost}/auth/login?intent=setup-password`;
+
+  let hasSsoBox = false;
+  let hasTurnstileWidget = false;
+  let hasTurnstileScript = false;
+
+  const cleanHeaders = new Headers(response.headers);
+  cleanHeaders.delete('content-length');
+  const sourceResponse = new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: cleanHeaders,
+  });
+
+  return new HTMLRewriter()
+    .on('.vz-sso-box', {
+      element() {
+        hasSsoBox = true;
+      },
+    })
+    .on('.cf-turnstile', {
+      element() {
+        hasTurnstileWidget = true;
+      },
+    })
+    .on('script[src*="challenges.cloudflare.com/turnstile"]', {
+      element() {
+        hasTurnstileScript = true;
+      },
+    })
+    .on('body', {
+      element(el) {
+        el.onEndTag((endTag) => {
+          const needsSso = authPage.kind !== 'lost_password' && !hasSsoBox;
+          const needsTurnstile = !hasTurnstileWidget && !hasTurnstileScript;
+          if (!needsSso && !needsTurnstile) {
+            return;
+          }
+
+          const configJson = serializeSafeInlineJson({
+            kind: authPage.kind,
+            turnstileAction: authPage.turnstileAction,
+            siteKey,
+            ssoStartUrl,
+            setupPasswordUrl,
+            buttonLabel,
+            needsSso,
+            needsTurnstile: !hasTurnstileWidget,
+          });
+
+          const turnstileScriptTag = !hasTurnstileScript
+            ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>'
+            : '';
+
+          const fallbackScript = `${turnstileScriptTag}<script>
+(function(){
+  var cfg = ${configJson};
+  function mount() {
+    var form = document.getElementById('login') || document.getElementById('register') || document.getElementById('lostPasswordForm') || document.querySelector('form.cmp_form');
+    if (cfg.needsSso && !document.querySelector('.vz-sso-box')) {
+      var targetParent = form ? form.parentNode : document.querySelector('.page_error, .page_login, .page_register, main, .pkp_structure_main');
+      var anchor = form || (targetParent ? targetParent.querySelector('.cmp_back_link, .buttons') : null);
+      if (targetParent) {
+        var box = document.createElement('div');
+        box.className = 'vz-sso-box';
+        box.setAttribute('style', 'margin:1rem 0 1.4rem;padding:1rem 1.1rem;border:1px solid #d1d5db;border-radius:12px;background:#ffffff;max-width:460px;box-sizing:border-box;');
+        var btn = document.createElement('a');
+        btn.href = cfg.ssoStartUrl;
+        btn.rel = 'nofollow';
+        btn.textContent = cfg.kind === 'register' ? 'Daftar & Masuk Instan dengan Akun VZ' : cfg.buttonLabel;
+        btn.setAttribute('style', 'display:flex;justify-content:center;align-items:center;width:100%;padding:0.72rem 1rem;border-radius:999px;background:#0b57d0;color:#ffffff;font-weight:600;font-size:0.9rem;text-decoration:none;box-sizing:border-box;');
+        box.appendChild(btn);
+        var caption = document.createElement('p');
+        caption.textContent = 'Single Sign-On Ekosistem vz.gay (Penulis, Mitra Bestari, & Pembaca)';
+        caption.setAttribute('style', 'margin:0.55rem 0 0;font-size:0.78rem;color:#475569;text-align:center;line-height:1.4;');
+        box.appendChild(caption);
+        if (cfg.kind === 'login') {
+          var sub = document.createElement('p');
+          sub.setAttribute('style', 'margin:0.35rem 0 0;font-size:0.76rem;text-align:center;');
+          var link = document.createElement('a');
+          link.href = cfg.setupPasswordUrl;
+          link.rel = 'nofollow';
+          link.textContent = 'Buat / perbarui kata sandi OJS via Akun VZ';
+          link.setAttribute('style', 'color:#0b57d0;text-decoration:underline;');
+          sub.appendChild(link);
+          box.appendChild(sub);
+        }
+        targetParent.insertBefore(box, anchor || null);
+      }
+    }
+    if (cfg.needsTurnstile && form && !form.querySelector('.cf-turnstile') && cfg.siteKey) {
+      var ts = document.createElement('div');
+      ts.className = 'cf-turnstile';
+      ts.setAttribute('data-sitekey', cfg.siteKey);
+      ts.setAttribute('data-action', cfg.turnstileAction);
+      ts.style.margin = '1rem 0';
+      var buttons = form.querySelector('.buttons') || form.querySelector('button[type="submit"]');
+      if (buttons && buttons.parentNode) {
+        buttons.parentNode.insertBefore(ts, buttons);
+      } else {
+        form.appendChild(ts);
+      }
+      if (window.turnstile && typeof window.turnstile.render === 'function') {
+        try { window.turnstile.render(ts); } catch (e) {}
+      }
+    }
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mount);
+  } else {
+    setTimeout(mount, 0);
+  }
+})();
+</script>`;
+          endTag.before(fallbackScript, { html: true });
+        });
+      },
+    })
+    .transform(sourceResponse);
+}

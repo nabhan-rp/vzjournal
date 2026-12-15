@@ -16,7 +16,7 @@ import { resolveJournalHost } from '../lib/hostRouter';
 import { checkOjsInstallProgress, countPendingOjsJobs } from '../lib/ojsHyperdriveRepo';
 import { ensurePortalD1Schema } from '../lib/portalD1Repo';
 import { extractClientIp, verifyTurnstileToken } from '../lib/turnstileVerify';
-import { handleOjsEdgeSsoRoute } from '../lib/vzOjsSso';
+import { handleOjsEdgeSsoRoute, injectOjsEdgeAuthFallback } from '../lib/vzOjsSso';
 import { handlePortalAuthRoute } from '../lib/vzPortalAuth';
 import { handleInternalUserSummary } from '../lib/vzUserSummary';
 import { OjsContainer } from './ojs-container';
@@ -219,11 +219,26 @@ async function handleOjsEngineTraffic(
 
   const outHeaders = new Headers(containerRes.headers);
   outHeaders.set('X-VZ-Journal-Host', canonicalHost);
-  if (
+  const isHtmlResponse =
     containerRes.status === 200 &&
-    (outHeaders.get('Content-Type') ?? '').includes('text/html')
-  ) {
+    (outHeaders.get('Content-Type') ?? '').includes('text/html');
+  if (isHtmlResponse) {
     outHeaders.append('Link', '</llms.txt>; rel="describedby"; type="text/plain"');
+  }
+
+  let outgoingResponse = new Response(containerRes.body, {
+    status: containerRes.status,
+    statusText: containerRes.statusText,
+    headers: outHeaders,
+  });
+
+  if ((request.method === 'GET' || request.method === 'POST') && isHtmlResponse) {
+    outgoingResponse = injectOjsEdgeAuthFallback(
+      outgoingResponse,
+      url.pathname,
+      canonicalHost,
+      env,
+    );
   }
 
   if (
@@ -236,21 +251,19 @@ async function handleOjsEngineTraffic(
       15,
       Number.parseInt(env.GUEST_CACHE_TTL_SECONDS ?? '45', 10) || 45,
     );
-    outHeaders.set('Cache-Control', `public, max-age=${ttl}, s-maxage=${ttl}`);
-    outHeaders.set('X-VZ-OJS-Cache', 'MISS');
-    const cacheableResponse = new Response(containerRes.body, {
-      status: containerRes.status,
-      headers: outHeaders,
+    const cacheHeaders = new Headers(outgoingResponse.headers);
+    cacheHeaders.set('Cache-Control', `public, max-age=${ttl}, s-maxage=${ttl}`);
+    cacheHeaders.set('X-VZ-OJS-Cache', 'MISS');
+    const cacheableResponse = new Response(outgoingResponse.body, {
+      status: outgoingResponse.status,
+      statusText: outgoingResponse.statusText,
+      headers: cacheHeaders,
     });
     ctx.waitUntil(cache.put(guestCacheKey, cacheableResponse.clone()));
     return cacheableResponse;
   }
 
-  return new Response(containerRes.body, {
-    status: containerRes.status,
-    statusText: containerRes.statusText,
-    headers: outHeaders,
-  });
+  return outgoingResponse;
 }
 
 export default {

@@ -137,6 +137,19 @@ class VzAuthPlugin extends GenericPlugin
         return $trimmed;
     }
 
+    private function getActiveBaseUrl(): string
+    {
+        $forwardedHost = strtolower(trim((string) ($_SERVER['HTTP_X_FORWARDED_HOST'] ?? $_SERVER['HTTP_HOST'] ?? '')));
+        $cleanHost = preg_replace('/:\d+$/', '', $forwardedHost) ?: '';
+        if (
+            $cleanHost !== '' &&
+            (str_ends_with($cleanHost, '.vz.gay') || str_ends_with($cleanHost, '.imy.li') || $cleanHost === 'localhost' || $cleanHost === '127.0.0.1')
+        ) {
+            return 'https://' . $cleanHost;
+        }
+        return rtrim(Application::get()->getRequest()->getBaseUrl(), '/');
+    }
+
     /**
      * Renders instant Akun VZ signup/login card above the OJS registration form.
      *
@@ -149,9 +162,8 @@ class VzAuthPlugin extends GenericPlugin
         }
 
         $output = &$args[2];
-        $request = Application::get()->getRequest();
         $ssoStartUrl = htmlspecialchars(
-            rtrim($request->getBaseUrl(), '/') . '/auth/login',
+            $this->getActiveBaseUrl() . '/auth/login',
             ENT_QUOTES,
             'UTF-8'
         );
@@ -185,8 +197,7 @@ HTML;
         }
 
         if (str_contains($template, 'frontend/pages/userLogin.tpl') && $this->getClientId() !== '') {
-            $request = Application::get()->getRequest();
-            $baseUrl = rtrim($request->getBaseUrl(), '/');
+            $baseUrl = $this->getActiveBaseUrl();
             $redirectStartUrl = htmlspecialchars($baseUrl . '/auth/login', ENT_QUOTES, 'UTF-8');
             $setupPasswordUrl = htmlspecialchars($baseUrl . '/auth/login?intent=setup-password', ENT_QUOTES, 'UTF-8');
             $label = htmlspecialchars($this->getButtonLabel(), ENT_QUOTES, 'UTF-8');
@@ -290,8 +301,7 @@ HTML;
             exit;
         }
 
-        $request = Application::get()->getRequest();
-        $baseUrl = rtrim($request->getBaseUrl(), '/');
+        $baseUrl = $this->getActiveBaseUrl();
 
         if ($op === 'start' || $op === 'callback') {
             header('Cache-Control: no-store');
@@ -302,6 +312,7 @@ HTML;
 
         if ($op === 'handoff') {
             if (session_status() === PHP_SESSION_NONE) {
+                session_name('OJSSID');
                 session_start();
             }
 
