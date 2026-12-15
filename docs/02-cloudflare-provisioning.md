@@ -135,6 +135,10 @@ npx wrangler secret put VZ_ECOSYSTEM_API_KEY
 # atau via CLI di bawah ini. Begitu BREVO_API_KEY aktif, OJS otomatis beralih dari mode `log`
 # ke bridge sendmail -> ResourceGateway -> Brevo API v3.
 npx wrangler secret put BREVO_API_KEY
+
+# Proteksi Bot Cloudflare Turnstile (Site Key `0x4AAAAAAGWaOorjmzmCqhEP` di `wrangler.jsonc`)
+# Isi dari Cloudflare Dashboard -> Turnstile -> imy.li +1 (Spin) -> Secret Key
+npx wrangler secret put TURNSTILE_SECRET
 ```
 
 > **Pengaturan Alamat Pengirim Email (`OJS_EMAIL_FROM`):** Secara default, [`wrangler.jsonc`](../wrangler.jsonc) memakai `OJS_EMAIL_FROM="noreply@imy.li"` dan `OJS_EMAIL_FROM_NAME="VZ Journal"` (mengikuti domain terverifikasi di Brevo yang digunakan oleh layanan `vzmail` agar lolos SPF/DKIM/DMARC). Jika kelak domain `vz.gay` atau `journal.vz.gay` sudah terverifikasi di akun Brevo Anda, cukup ubah nilai `OJS_EMAIL_FROM` di `wrangler.jsonc` atau tambahkan sebagai variable di Dashboard Cloudflare.

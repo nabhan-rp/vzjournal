@@ -152,6 +152,8 @@
     "OJS_EMAIL_FROM_NAME": "VZ Journal",
     "COMPANY_NAME": "PT Galeri Langkah Bahagia Yuwana",
     "COMPANY_BRAND": "galbay",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGWaOorjmzmCqhEP",
+    "TURNSTILE_HOSTNAMES": "journal.vz.gay,jurnal.vz.gay,ojs.journal.vz.gay,ojs.jurnal.vz.gay",
     "WORKERS_AI_FAST_MODEL": "@cf/meta/llama-3.1-8b-instruct-fast",
     "WORKERS_AI_REASONING_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
   },

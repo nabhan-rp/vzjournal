@@ -119,6 +119,10 @@ export class OjsContainer extends DurableObject<Env> {
         this.readSecretString('VZ_OIDC_CLIENT_ID') ??
         this.env.VZ_OIDC_CLIENT_ID ??
         'vzjournal',
+      TURNSTILE_SITE_KEY:
+        this.readSecretString('TURNSTILE_SITE_KEY') ??
+        this.env.TURNSTILE_SITE_KEY ??
+        '0x4AAAAAAGWaOorjmzmCqhEP',
       OJS_EMAIL_ENABLED: hasEmailProvider ? 'true' : 'false',
       OJS_EMAIL_FROM:
         this.readSecretString('OJS_EMAIL_FROM') ??
@@ -142,6 +146,7 @@ export class OjsContainer extends DurableObject<Env> {
     };
 
     const optionalSecrets = [
+      'SESSION_SECRET',
       'OJS_APP_KEY',
       'OJS_SALT',
       'OJS_API_KEY_SECRET',

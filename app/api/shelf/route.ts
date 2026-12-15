@@ -12,6 +12,24 @@ function sanitizeOwnerKey(raw: string | null): string {
   return cleaned.slice(0, 96);
 }
 
+function isSameOriginRequest(request: Request): boolean {
+  const secFetchSite = (request.headers.get('Sec-Fetch-Site') ?? '').toLowerCase();
+  if (secFetchSite === 'same-origin') {
+    return true;
+  }
+  const originHeader = request.headers.get('Origin');
+  if (!originHeader) {
+    return false;
+  }
+  try {
+    const reqUrl = new URL(request.url);
+    const origUrl = new URL(originHeader);
+    return origUrl.host.toLowerCase() === reqUrl.host.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
 export async function GET(request: Request) {
   const env = getCloudflareEnv();
   const url = new URL(request.url);
@@ -32,12 +50,16 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const env = getCloudflareEnv();
+  const session = await readPortalSession(request, env);
+  if (!session && !isSameOriginRequest(request)) {
+    return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 });
+  }
+
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) {
     return NextResponse.json({ ok: false, error: 'Invalid JSON payload' }, { status: 400 });
   }
 
-  const session = await readPortalSession(request, env);
   const ownerKey = session?.sub || sanitizeOwnerKey(String(body.ownerKey ?? ''));
   const paperId = String(body.paperId ?? '').trim();
   const title = String(body.title ?? '').trim();
@@ -70,6 +92,9 @@ export async function DELETE(request: Request) {
   const env = getCloudflareEnv();
   const url = new URL(request.url);
   const session = await readPortalSession(request, env);
+  if (!session && !isSameOriginRequest(request)) {
+    return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 });
+  }
   const ownerKey = session?.sub || sanitizeOwnerKey(url.searchParams.get('owner'));
   const paperId = (url.searchParams.get('paperId') ?? '').trim();
 

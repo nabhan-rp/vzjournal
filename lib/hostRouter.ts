@@ -2,11 +2,7 @@ export type Lang = 'id' | 'en';
 
 export type JournalHostRole = 'portal' | 'portal-alias' | 'ojs' | 'ojs-alias';
 
-export type CanonicalJournalHost =
-  | 'journal.vz.gay'
-  | 'jurnal.vz.gay'
-  | 'ojs.journal.vz.gay'
-  | 'ojs.jurnal.vz.gay';
+export type CanonicalJournalHost = string;
 
 export interface BilingualText {
   id: string;
@@ -18,8 +14,14 @@ export interface HostRouteResolution {
   canonicalHost: CanonicalJournalHost;
   role: JournalHostRole;
   isProductionVzDomain: boolean;
+  apex: string;
+  portalHost: string;
+  jurnalAliasHost: string;
+  ojsHost: string;
   redirectToUrl?: string;
 }
+
+export const ALLOWED_APEX_DOMAINS = ['vz.gay', 'imy.li'] as const;
 
 export const VZ_ECOSYSTEM_LINKS = {
   portal: 'https://vz.gay',
@@ -46,12 +48,26 @@ export const VZ_ECOSYSTEM_LINKS = {
   support: 'https://support.vz.gay',
 } as const;
 
-const PRODUCTION_VZ_JOURNAL_HOSTS = new Set<string>([
-  'journal.vz.gay',
-  'jurnal.vz.gay',
-  'ojs.journal.vz.gay',
-  'ojs.jurnal.vz.gay',
-]);
+function extractApprovedApex(normalizedHost: string): {
+  subPrefix: 'journal' | 'jurnal' | 'ojs.journal' | 'ojs.jurnal';
+  apex: string;
+} | null {
+  for (const apex of ALLOWED_APEX_DOMAINS) {
+    if (normalizedHost === `ojs.jurnal.${apex}`) {
+      return { subPrefix: 'ojs.jurnal', apex };
+    }
+    if (normalizedHost === `ojs.journal.${apex}`) {
+      return { subPrefix: 'ojs.journal', apex };
+    }
+    if (normalizedHost === `jurnal.${apex}`) {
+      return { subPrefix: 'jurnal', apex };
+    }
+    if (normalizedHost === `journal.${apex}`) {
+      return { subPrefix: 'journal', apex };
+    }
+  }
+  return null;
+}
 
 export function normalizeHostname(rawHost: string | null | undefined): string {
   if (!rawHost) return 'journal.vz.gay';
@@ -60,16 +76,15 @@ export function normalizeHostname(rawHost: string | null | undefined): string {
 }
 
 export function isProductionVzJournalHost(rawHost: string | null | undefined): boolean {
-  const cleaned = normalizeHostname(rawHost);
-  return PRODUCTION_VZ_JOURNAL_HOSTS.has(cleaned);
+  return extractApprovedApex(normalizeHostname(rawHost)) !== null;
 }
 
 /**
- * Resolves incoming hostname across the 4 multi-subdomain routes:
- * - `journal.vz.gay`     -> Canonical VZ Journal Portal & AI Research Studio
- * - `jurnal.vz.gay`      -> Official Indonesian Alias (serves Portal UI directly with canonical SEO link to journal.vz.gay)
- * - `ojs.journal.vz.gay` -> Canonical OJS 3.6.0.0 Editorial & Publishing Engine
- * - `ojs.jurnal.vz.gay`  -> Official Alias (301 permanent redirect to `ojs.journal.vz.gay` preserving path & query for Google Scholar / DOI citation integrity)
+ * Resolves incoming hostname across multi-apex subdomain routes (`vz.gay`, `imy.li`):
+ * - `journal.<apex>`     -> Canonical VZ Journal Portal & Research Studio
+ * - `jurnal.<apex>`      -> Official Indonesian Alias (serves Portal UI with canonical SEO link to `journal.<apex>`)
+ * - `ojs.journal.<apex>` -> Canonical OJS 3.6.0.0 Editorial & Publishing Engine
+ * - `ojs.jurnal.<apex>`  -> Official Alias (301 permanent redirect to `ojs.journal.<apex>` preserving path & query)
  */
 export function resolveJournalHost(
   rawHost: string | null | undefined,
@@ -77,40 +92,60 @@ export function resolveJournalHost(
   search = '',
 ): HostRouteResolution {
   const normalizedHost = normalizeHostname(rawHost);
-  const isProd = PRODUCTION_VZ_JOURNAL_HOSTS.has(normalizedHost);
+  const matched = extractApprovedApex(normalizedHost);
+  const apex = matched?.apex ?? 'vz.gay';
+  const portalHost = `journal.${apex}`;
+  const jurnalAliasHost = `jurnal.${apex}`;
+  const ojsHost = `ojs.journal.${apex}`;
 
-  if (normalizedHost === 'ojs.jurnal.vz.gay') {
+  if (matched?.subPrefix === 'ojs.jurnal') {
     return {
       normalizedHost,
-      canonicalHost: 'ojs.journal.vz.gay',
+      canonicalHost: ojsHost,
       role: 'ojs-alias',
       isProductionVzDomain: true,
-      redirectToUrl: `https://ojs.journal.vz.gay${pathname}${search}`,
+      apex,
+      portalHost,
+      jurnalAliasHost,
+      ojsHost,
+      redirectToUrl: `https://${ojsHost}${pathname}${search}`,
     };
   }
 
-  if (normalizedHost === 'ojs.journal.vz.gay' || normalizedHost.startsWith('ojs.')) {
+  if (matched?.subPrefix === 'ojs.journal' || normalizedHost.startsWith('ojs.')) {
     return {
       normalizedHost,
-      canonicalHost: 'ojs.journal.vz.gay',
+      canonicalHost: ojsHost,
       role: 'ojs',
-      isProductionVzDomain: isProd,
+      isProductionVzDomain: matched !== null,
+      apex,
+      portalHost,
+      jurnalAliasHost,
+      ojsHost,
     };
   }
 
-  if (normalizedHost === 'jurnal.vz.gay') {
+  if (matched?.subPrefix === 'jurnal' || normalizedHost.startsWith('jurnal.')) {
     return {
       normalizedHost,
-      canonicalHost: 'journal.vz.gay',
+      canonicalHost: portalHost,
       role: 'portal-alias',
-      isProductionVzDomain: true,
+      isProductionVzDomain: matched !== null,
+      apex,
+      portalHost,
+      jurnalAliasHost,
+      ojsHost,
     };
   }
 
   return {
     normalizedHost,
-    canonicalHost: 'journal.vz.gay',
+    canonicalHost: portalHost,
     role: 'portal',
-    isProductionVzDomain: isProd,
+    isProductionVzDomain: matched !== null,
+    apex,
+    portalHost,
+    jurnalAliasHost,
+    ojsHost,
   };
 }

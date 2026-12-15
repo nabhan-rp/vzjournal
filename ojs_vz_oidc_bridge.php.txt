@@ -3,7 +3,10 @@
  * VZ Account OIDC PKCE (S256) Helper Reference for OJS 3.6 (`ojs.journal.vz.gay`).
  *
  * Stored intentionally as `.php.txt` in the repository root for reference / external PHP OJS deployments;
- * the active OJS 3.6 container plugin lives at `ojs/plugins/generic/vzAuth/VzAuthPlugin.php`.
+ * the active OJS 3.6 deployment handles Edge OIDC PKCE + Hyperdrive MySQL user provisioning (`users`,
+ * `user_settings`, `user_user_groups`) + `/auth/setup-password` via `lib/vzOjsSso.ts` and completes the
+ * signed single-use OJS `OJSSID` session handoff at `/index/id/vzauth/handoff` in
+ * `ojs/plugins/generic/vzAuth/VzAuthPlugin.php`.
  *
  * Issuer:            https://accounts.vz.gay
  * Client ID:         vzjournal

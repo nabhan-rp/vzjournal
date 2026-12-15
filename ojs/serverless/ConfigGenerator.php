@@ -168,10 +168,10 @@ navigation_menu_max_depth = 2
 
 [captcha]
 recaptcha = off
-altcha = on
-altcha_on_register = on
+altcha = off
+altcha_on_register = off
 altcha_on_login = off
-altcha_on_lost_password = on
+altcha_on_lost_password = off
 altcha_encrypt_number = 10000
 
 [cli]

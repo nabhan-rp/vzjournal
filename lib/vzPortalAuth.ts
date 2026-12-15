@@ -1,4 +1,5 @@
 import { getHyperdriveBinding } from './cloudflareEnv';
+import { resolveJournalHost } from './hostRouter';
 import { lookupOjsScholarReadOnly } from './ojsHyperdriveRepo';
 import { getReadOnlyUserShelfSummary } from './portalD1Repo';
 import { SEED_SCHOLARLY_PAPERS } from './seedCatalog';
@@ -37,23 +38,28 @@ function base64UrlEncode(bytes: Uint8Array): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function base64UrlDecodeToString(input: string): string {
+function base64UrlDecodeToBytes(input: string): Uint8Array<ArrayBuffer> {
   const padded = input.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((input.length + 3) % 4);
   const bin = atob(padded);
-  const bytes = new Uint8Array(bin.length);
+  const buf = new ArrayBuffer(bin.length);
+  const bytes = new Uint8Array(buf);
   for (let i = 0; i < bin.length; i++) {
     bytes[i] = bin.charCodeAt(i);
   }
-  return new TextDecoder().decode(bytes);
+  return bytes;
 }
 
-function randomBase64Url(byteCount = 32): string {
+function base64UrlDecodeToString(input: string): string {
+  return new TextDecoder().decode(base64UrlDecodeToBytes(input));
+}
+
+export function randomBase64Url(byteCount = 32): string {
   const buf = new Uint8Array(byteCount);
   crypto.getRandomValues(buf);
   return base64UrlEncode(buf);
 }
 
-async function sha256Base64Url(value: string): Promise<string> {
+export async function sha256Base64Url(value: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return base64UrlEncode(new Uint8Array(digest));
 }
@@ -67,7 +73,18 @@ function getSigningSecret(env: Partial<Env>): string {
   return s;
 }
 
-async function signPayload(payloadJson: string, secret: string): Promise<string> {
+export function getSharedSsoSigningSecret(env: Partial<Env>): string {
+  const rec = env as unknown as Record<string, unknown>;
+  for (const key of ['SESSION_SECRET', 'OJS_APP_KEY', 'OJS_SALT', 'INTERNAL_RPC_SECRET'] as const) {
+    const val = rec[key];
+    if (typeof val === 'string' && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+  return 'vzjournal-ephemeral-session-key';
+}
+
+export async function signHmacPayload(payloadJson: string, secret: string): Promise<string> {
   const dataB64 = base64UrlEncode(new TextEncoder().encode(payloadJson));
   const key = await crypto.subtle.importKey(
     'raw',
@@ -81,7 +98,7 @@ async function signPayload(payloadJson: string, secret: string): Promise<string>
   return `${dataB64}.${sigB64}`;
 }
 
-async function verifySignedPayload<T>(token: string, secret: string): Promise<T | null> {
+export async function verifyHmacPayload<T>(token: string, secret: string): Promise<T | null> {
   const dot = token.indexOf('.');
   if (dot <= 0) return null;
   const dataB64 = token.slice(0, dot);
@@ -115,7 +132,10 @@ async function verifySignedPayload<T>(token: string, secret: string): Promise<T 
   }
 }
 
-function parseCookies(cookieHeader: string | null): Record<string, string> {
+const signPayload = signHmacPayload;
+const verifySignedPayload = verifyHmacPayload;
+
+export function parseCookieHeader(cookieHeader: string | null): Record<string, string> {
   if (!cookieHeader) return {};
   const map: Record<string, string> = {};
   for (const part of cookieHeader.split(';')) {
@@ -130,7 +150,9 @@ function parseCookies(cookieHeader: string | null): Record<string, string> {
   return map;
 }
 
-function buildCookieHeader(
+const parseCookies = parseCookieHeader;
+
+export function buildCookieHeader(
   name: string,
   value: string,
   maxAge: number,
@@ -147,11 +169,11 @@ function buildCookieHeader(
   return attrs.join('; ');
 }
 
-function sanitizeReturnTo(raw: string | null): string {
-  if (!raw) return '/';
+export function sanitizeReturnTo(raw: string | null, fallback = '/'): string {
+  if (!raw) return fallback;
   const trimmed = raw.trim();
   if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
-    return '/';
+    return fallback;
   }
   return trimmed;
 }
@@ -162,7 +184,7 @@ function normalizeOrcid(raw: string | null | undefined): string | null {
   return m ? m[1].toUpperCase() : null;
 }
 
-function getIssuer(env: Env): string {
+export function getOidcIssuer(env: Env): string {
   const rec = env as unknown as Record<string, unknown>;
   const raw =
     (typeof rec.VZ_ACCOUNTS_ISSUER === 'string' && rec.VZ_ACCOUNTS_ISSUER.trim()) ||
@@ -170,7 +192,9 @@ function getIssuer(env: Env): string {
   return raw.replace(/\/$/, '');
 }
 
-function getOidcClientId(env: Env): string {
+const getIssuer = getOidcIssuer;
+
+export function getOidcClientId(env: Env): string {
   const rec = env as unknown as Record<string, unknown>;
   return (
     (typeof rec.VZ_OIDC_CLIENT_ID === 'string' && rec.VZ_OIDC_CLIENT_ID.trim()) ||
@@ -178,7 +202,7 @@ function getOidcClientId(env: Env): string {
   );
 }
 
-function getOidcScope(env: Env): string {
+export function getOidcScope(env: Env): string {
   const rec = env as unknown as Record<string, unknown>;
   return (
     (typeof rec.VZ_OIDC_SCOPE === 'string' && rec.VZ_OIDC_SCOPE.trim()) ||
@@ -194,7 +218,7 @@ function getMyAccountUrl(env: Env): string {
   );
 }
 
-async function fetchAccountsService(
+export async function fetchAccountsOidc(
   env: Env,
   url: string,
   init: RequestInit,
@@ -205,6 +229,142 @@ async function fetchAccountsService(
     return binding.fetch(url, init);
   }
   return fetch(url, init);
+}
+
+const fetchAccountsService = fetchAccountsOidc;
+
+interface JwkKey extends JsonWebKey {
+  kid?: string;
+  alg?: string;
+  use?: string;
+}
+
+interface JwksCacheEntry {
+  expiresAtMs: number;
+  keys: JwkKey[];
+}
+
+const JWKS_CACHE = new Map<string, JwksCacheEntry>();
+
+export function isPrefetchOrBotProbe(request: Request): boolean {
+  if (request.method === 'HEAD') return true;
+  const purpose = (request.headers.get('Purpose') ?? '').toLowerCase();
+  const secPurpose = (request.headers.get('Sec-Purpose') ?? '').toLowerCase();
+  const xPurpose = (request.headers.get('X-Purpose') ?? '').toLowerCase();
+  return (
+    purpose === 'prefetch' ||
+    secPurpose.includes('prefetch') ||
+    secPurpose.includes('prerender') ||
+    xPurpose === 'preview' ||
+    request.headers.has('Next-Router-Prefetch') ||
+    request.headers.get('RSC') === '1'
+  );
+}
+
+async function fetchJwksKeys(env: Env, issuer: string): Promise<JwkKey[]> {
+  const now = Date.now();
+  const cached = JWKS_CACHE.get(issuer);
+  if (cached && cached.expiresAtMs > now) {
+    return cached.keys;
+  }
+
+  const res = await fetchAccountsService(env, `${issuer}/.well-known/jwks.json`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) {
+    return cached?.keys ?? [];
+  }
+  const body = (await res.json().catch(() => null)) as { keys?: JwkKey[] } | null;
+  const keys = Array.isArray(body?.keys) ? body.keys : [];
+  if (keys.length > 0) {
+    JWKS_CACHE.set(issuer, { expiresAtMs: now + 15 * 60 * 1000, keys });
+  }
+  return keys;
+}
+
+export async function verifyOidcIdToken(
+  idToken: string,
+  opts: { issuer: string; clientId: string; expectedNonce: string; env: Env },
+): Promise<{ sub?: string; nonce?: string } | null> {
+  const parts = idToken.split('.');
+  if (parts.length !== 3) return null;
+  const [headerB64, payloadB64, sigB64] = parts;
+
+  let header: { alg?: string; kid?: string };
+  let claims: {
+    iss?: string;
+    aud?: string | string[];
+    exp?: number;
+    nonce?: string;
+    sub?: string;
+  };
+  try {
+    header = JSON.parse(base64UrlDecodeToString(headerB64)) as typeof header;
+    claims = JSON.parse(base64UrlDecodeToString(payloadB64)) as typeof claims;
+  } catch {
+    return null;
+  }
+
+  if (header.alg !== 'ES256') return null;
+
+  const keys = await fetchJwksKeys(opts.env, opts.issuer);
+  const candidates = keys.filter(
+    (k) =>
+      k.kty === 'EC' &&
+      k.crv === 'P-256' &&
+      (!header.kid || !k.kid || k.kid === header.kid),
+  );
+  if (candidates.length === 0) return null;
+
+  const signingInput = new TextEncoder().encode(`${headerB64}.${payloadB64}`);
+  const sigBytes = base64UrlDecodeToBytes(sigB64);
+
+  let verifiedSig = false;
+  for (const jwk of candidates) {
+    try {
+      const cryptoKey = await crypto.subtle.importKey(
+        'jwk',
+        jwk,
+        { name: 'ECDSA', namedCurve: 'P-256' },
+        false,
+        ['verify'],
+      );
+      if (
+        await crypto.subtle.verify(
+          { name: 'ECDSA', hash: 'SHA-256' },
+          cryptoKey,
+          sigBytes,
+          signingInput,
+        )
+      ) {
+        verifiedSig = true;
+        break;
+      }
+    } catch {
+      // Try next key in JWKS
+    }
+  }
+
+  if (!verifiedSig) return null;
+
+  const normalizedIss = (claims.iss ?? '').replace(/\/$/, '');
+  const audMatch = Array.isArray(claims.aud)
+    ? claims.aud.includes(opts.clientId)
+    : claims.aud === opts.clientId;
+  const nowSec = Math.floor(Date.now() / 1000);
+
+  if (
+    normalizedIss !== opts.issuer ||
+    !audMatch ||
+    typeof claims.exp !== 'number' ||
+    claims.exp < nowSec - 30 ||
+    claims.nonce !== opts.expectedNonce
+  ) {
+    return null;
+  }
+
+  return claims;
 }
 
 export async function readPortalSession(
@@ -224,6 +384,15 @@ export async function readPortalSession(
     return null;
   }
 
+  if (env.JOURNAL_KV && verified.sid) {
+    const kvState = await env.JOURNAL_KV.get(`portal:sess:${verified.sid}`).catch(
+      () => 'kv_err',
+    );
+    if (kvState === null) {
+      return null;
+    }
+  }
+
   return verified;
 }
 
@@ -236,10 +405,15 @@ function resolvePortalOrigin(request: Request, normalizedHost: string): {
     normalizedHost === 'localhost' ||
     normalizedHost.startsWith('127.0.0.1') ||
     incomingUrl.protocol === 'http:';
-  if (isLocal && incomingUrl.hostname !== 'journal.vz.gay' && incomingUrl.hostname !== 'jurnal.vz.gay') {
-    return { origin: `${incomingUrl.protocol}//${incomingUrl.host}`, isHttps: incomingUrl.protocol === 'https:' };
+  if (isLocal && !resolveJournalHost(normalizedHost).isProductionVzDomain) {
+    return {
+      origin: `${incomingUrl.protocol}//${incomingUrl.host}`,
+      isHttps: incomingUrl.protocol === 'https:',
+    };
   }
-  const canonical = normalizedHost === 'jurnal.vz.gay' ? 'jurnal.vz.gay' : 'journal.vz.gay';
+  const resolved = resolveJournalHost(normalizedHost);
+  const canonical =
+    resolved.role === 'portal-alias' ? resolved.jurnalAliasHost : resolved.portalHost;
   return { origin: `https://${canonical}`, isHttps: true };
 }
 
@@ -270,7 +444,16 @@ export async function handlePortalAuthRoute(
   const signingSecret = getSigningSecret(env);
 
   // --- 1. GET /auth/login ---
-  if (pathname === '/auth/login' && request.method === 'GET') {
+  if (pathname === '/auth/login' && (request.method === 'GET' || request.method === 'HEAD')) {
+    if (isPrefetchOrBotProbe(request)) {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          'Cache-Control': 'no-store',
+          'X-Robots-Tag': 'noindex, nofollow, noarchive',
+        },
+      });
+    }
     const returnTo = sanitizeReturnTo(url.searchParams.get('returnTo'));
     const redirectUri = `${origin}/auth/callback`;
     const state = randomBase64Url(24);
@@ -310,6 +493,7 @@ export async function handlePortalAuthRoute(
         Location: authorizeUrl.toString(),
         'Set-Cookie': buildCookieHeader(PKCE_COOKIE_NAME, signedCookie, PKCE_TTL_SECONDS, isHttps),
         'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, nofollow, noarchive',
       },
     });
   }
@@ -398,10 +582,25 @@ export async function handlePortalAuthRoute(
 
     const tokenData = (await tokenRes.json().catch(() => null)) as {
       access_token?: string;
+      id_token?: string;
     } | null;
     const accessToken = tokenData?.access_token?.trim();
     if (!accessToken) {
       return Response.redirect(`${origin}/?auth_error=missing_access_token`, 302);
+    }
+
+    let verifiedIdSub: string | undefined;
+    if (typeof tokenData?.id_token === 'string' && tokenData.id_token.trim()) {
+      const idClaims = await verifyOidcIdToken(tokenData.id_token.trim(), {
+        issuer,
+        clientId,
+        expectedNonce: tx.nonce,
+        env,
+      });
+      if (!idClaims) {
+        return Response.redirect(`${origin}/?auth_error=invalid_id_token`, 302);
+      }
+      verifiedIdSub = idClaims.sub;
     }
 
     const userInfoRes = await fetchAccountsService(env, `${issuer}/oauth/userinfo`, {
@@ -417,7 +616,7 @@ export async function handlePortalAuthRoute(
 
     const profile = (await userInfoRes.json().catch(() => null)) as Record<string, unknown> | null;
     const sub = typeof profile?.sub === 'string' ? profile.sub.trim() : '';
-    if (!sub) {
+    if (!sub || (verifiedIdSub && verifiedIdSub !== sub)) {
       return Response.redirect(`${origin}/?auth_error=missing_sub`, 302);
     }
 
@@ -458,6 +657,7 @@ export async function handlePortalAuthRoute(
     const headers = new Headers({
       Location: `${origin}${tx.returnTo}`,
       'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
     });
     headers.append(
       'Set-Cookie',
@@ -470,24 +670,36 @@ export async function handlePortalAuthRoute(
 
   // --- 3. GET / POST /auth/logout ---
   if (pathname === '/auth/logout') {
+    if (isPrefetchOrBotProbe(request)) {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          'Cache-Control': 'no-store',
+          'X-Robots-Tag': 'noindex, nofollow, noarchive',
+        },
+      });
+    }
     const current = await readPortalSession(request, env);
     if (current?.sid && env.JOURNAL_KV) {
       await env.JOURNAL_KV.delete(`portal:sess:${current.sid}`).catch(() => undefined);
     }
 
     const postLogout = `${origin}/`;
-    const endSessionUrl = `${issuer}/oauth/logout?post_logout_redirect_uri=${encodeURIComponent(postLogout)}`;
+    const endSessionUrl = `${issuer}/oauth/logout?client_id=${encodeURIComponent(clientId)}&post_logout_redirect_uri=${encodeURIComponent(postLogout)}`;
     const headers = new Headers({
       Location: endSessionUrl,
       'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
     });
     headers.append('Set-Cookie', buildCookieHeader(SESSION_COOKIE_NAME, '', 0, isHttps));
+    headers.append('Set-Cookie', buildCookieHeader(PKCE_COOKIE_NAME, '', 0, isHttps));
     return new Response(null, { status: 302, headers });
   }
 
   // --- 4. GET /api/auth/session ---
   if (pathname === '/api/auth/session' && request.method === 'GET') {
     const myAccountUrl = getMyAccountUrl(env);
+    const resolvedRoute = resolveJournalHost(normalizedHost);
     const session = await readPortalSession(request, env);
     if (!session) {
       return Response.json(
@@ -500,7 +712,12 @@ export async function handlePortalAuthRoute(
             myAccountUrl,
           },
         },
-        { headers: { 'Cache-Control': 'no-store' } },
+        {
+          headers: {
+            'Cache-Control': 'no-store',
+            'X-Robots-Tag': 'noindex, nofollow, noarchive',
+          },
+        },
       );
     }
 
@@ -510,10 +727,14 @@ export async function handlePortalAuthRoute(
     const emails = Array.from(
       new Set(
         [
-          session.email,
-          session.vzMail,
-          session.username ? `${session.username.toLowerCase()}@vz.gay` : '',
-          session.username ? `${session.username.toLowerCase()}@imy.li` : '',
+          session.emailVerified ? session.email : '',
+          session.vzMailActivated || session.emailVerified ? session.vzMail : '',
+          (session.vzMailActivated || session.emailVerified) && session.username
+            ? `${session.username.toLowerCase()}@vz.gay`
+            : '',
+          (session.vzMailActivated || session.emailVerified) && session.username
+            ? `${session.username.toLowerCase()}@imy.li`
+            : '',
         ].filter((e) => e.includes('@')),
       ),
     );
@@ -575,10 +796,15 @@ export async function handlePortalAuthRoute(
         links: {
           myAccountUrl,
           logoutUrl: '/auth/logout',
-          ojsSsoUrl: 'https://ojs.journal.vz.gay/auth/login',
+          ojsSsoUrl: `https://${resolvedRoute.ojsHost}/auth/login`,
         },
       },
-      { headers: { 'Cache-Control': 'no-store' } },
+      {
+        headers: {
+          'Cache-Control': 'no-store',
+          'X-Robots-Tag': 'noindex, nofollow, noarchive',
+        },
+      },
     );
   }
 

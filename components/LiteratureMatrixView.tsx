@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -16,6 +16,7 @@ import { VZ_ECOSYSTEM_LINKS } from '@/lib/hostRouter';
 import { SEED_SCHOLARLY_PAPERS } from '@/lib/seedCatalog';
 import { useJournal } from './JournalProvider';
 import { JournalShell } from './JournalShell';
+import { TurnstileWidget, type TurnstileWidgetHandle } from './TurnstileWidget';
 
 interface SynthesizedRow {
   paperId: string;
@@ -29,13 +30,17 @@ interface SynthesizedRow {
 export function LiteratureMatrixView() {
   const { lang, matrixPapers, toggleMatrixPaper, clearMatrix } = useJournal();
   const [loading, setLoading] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
   const [rows, setRows] = useState<SynthesizedRow[]>([]);
   const [synthesis, setSynthesis] = useState<string>('');
   const [copiedMd, setCopiedMd] = useState(false);
 
   const handleRunSynthesis = async () => {
-    if (matrixPapers.length === 0) return;
+    if (matrixPapers.length === 0 || !turnstileToken) return;
     setLoading(true);
+    setErrorMsg(null);
     try {
       const res = await fetch('/api/ai-studio', {
         method: 'POST',
@@ -43,6 +48,7 @@ export function LiteratureMatrixView() {
         body: JSON.stringify({
           mode: 'matrix',
           lang,
+          'cf-turnstile-response': turnstileToken,
           papers: matrixPapers.map((p) => ({
             id: p.id,
             title: p.title,
@@ -57,14 +63,32 @@ export function LiteratureMatrixView() {
           })),
         }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
         rows?: SynthesizedRow[];
         synthesis?: string;
-      };
+      } | null;
+      if (!res.ok || data?.ok !== true) {
+        setErrorMsg(
+          data?.error ||
+            (lang === 'id'
+              ? 'Verifikasi keamanan gagal. Silakan ulangi pemeriksaan.'
+              : 'Security verification failed. Please retry verification.'),
+        );
+        return;
+      }
       if (Array.isArray(data.rows)) setRows(data.rows);
       if (data.synthesis) setSynthesis(data.synthesis);
+    } catch {
+      setErrorMsg(
+        lang === 'id'
+          ? 'Gagal menjalankan sintesis matriks. Silakan coba lagi.'
+          : 'Unable to run literature matrix synthesis. Please try again.',
+      );
     } finally {
       setLoading(false);
+      turnstileRef.current?.reset();
     }
   };
 
@@ -149,10 +173,16 @@ export function LiteratureMatrixView() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <TurnstileWidget
+              ref={turnstileRef}
+              action="matrix_synthesis"
+              onTokenChange={setTurnstileToken}
+            />
+
             <button
               type="button"
               onClick={handleRunSynthesis}
-              disabled={loading || matrixPapers.length === 0}
+              disabled={loading || matrixPapers.length === 0 || !turnstileToken}
               className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
             >
               <Sparkles className="h-4 w-4" />
@@ -188,6 +218,15 @@ export function LiteratureMatrixView() {
             </button>
           </div>
         </div>
+
+        {errorMsg && (
+          <p
+            role="alert"
+            className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300"
+          >
+            {errorMsg}
+          </p>
+        )}
 
         {/* Selected Papers Pills */}
         <div className="mt-5 flex flex-wrap items-center gap-2">

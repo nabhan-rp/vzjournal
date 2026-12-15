@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCloudflareEnv } from '@/lib/cloudflareEnv';
 import { SEED_FLAGSHIP_JOURNALS } from '@/lib/seedCatalog';
+import { extractClientIp, verifyTurnstileToken } from '@/lib/turnstileVerify';
 
 interface MatrixPaperInput {
   id: string;
@@ -216,6 +217,22 @@ export async function POST(request: Request) {
   }
 
   const mode = String(body.mode ?? 'qa');
+  const expectedAction =
+    mode === 'matrix' ? 'matrix_synthesis' : mode === 'precheck' ? 'precheck' : 'paper_qa';
+  const token = body['cf-turnstile-response'] ?? body.token;
+  const verdict = await verifyTurnstileToken({
+    token,
+    expectedAction,
+    remoteIp: extractClientIp(request.headers),
+    env,
+  });
+  if (!verdict.ok) {
+    return NextResponse.json(
+      { ok: false, error: 'Verifikasi keamanan gagal. Silakan muat ulang pemeriksaan.' },
+      { status: 403 },
+    );
+  }
+
   const lang: 'id' | 'en' = body.lang === 'en' ? 'en' : 'id';
   const fastModel = env.WORKERS_AI_FAST_MODEL ?? '@cf/meta/llama-3.1-8b-instruct-fast';
   const reasoningModel =

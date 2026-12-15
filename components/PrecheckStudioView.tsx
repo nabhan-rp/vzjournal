@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -13,6 +13,7 @@ import {
 import { VZ_ECOSYSTEM_LINKS } from '@/lib/hostRouter';
 import { useJournal } from './JournalProvider';
 import { JournalShell } from './JournalShell';
+import { TurnstileWidget, type TurnstileWidgetHandle } from './TurnstileWidget';
 
 interface PrecheckResult {
   overallScore: number;
@@ -33,6 +34,9 @@ export function PrecheckStudioView() {
   const [abstractText, setAbstractText] = useState('');
   const [referencesText, setReferencesText] = useState('');
   const [loading, setLoading] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
   const [report, setReport] = useState<PrecheckResult | null>(null);
   const [editorialNote, setEditorialNote] = useState<string | null>(null);
 
@@ -50,8 +54,9 @@ export function PrecheckStudioView() {
 
   const handleAudit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !abstractText.trim()) return;
+    if (!title.trim() || !abstractText.trim() || !turnstileToken) return;
     setLoading(true);
+    setErrorMsg(null);
     try {
       const res = await fetch('/api/ai-studio', {
         method: 'POST',
@@ -62,16 +67,35 @@ export function PrecheckStudioView() {
           title,
           abstract: abstractText,
           references: referencesText,
+          'cf-turnstile-response': turnstileToken,
         }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
         report?: PrecheckResult;
         aiEditorialNote?: string | null;
-      };
+      } | null;
+      if (!res.ok || data?.ok !== true) {
+        setErrorMsg(
+          data?.error ||
+            (lang === 'id'
+              ? 'Verifikasi keamanan gagal. Silakan selesaikan pemeriksaan lalu coba lagi.'
+              : 'Security verification failed. Please complete the check and try again.'),
+        );
+        return;
+      }
       if (data.report) setReport(data.report);
       setEditorialNote(data.aiEditorialNote ?? null);
+    } catch {
+      setErrorMsg(
+        lang === 'id'
+          ? 'Gagal memproses pemeriksaan naskah. Silakan coba lagi.'
+          : 'Unable to process manuscript pre-check. Please try again.',
+      );
     } finally {
       setLoading(false);
+      turnstileRef.current?.reset();
     }
   };
 
@@ -181,9 +205,25 @@ export function PrecheckStudioView() {
               />
             </div>
 
+            <TurnstileWidget
+              ref={turnstileRef}
+              action="precheck"
+              onTokenChange={setTurnstileToken}
+              className="pt-1"
+            />
+
+            {errorMsg && (
+              <p
+                role="alert"
+                className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300"
+              >
+                {errorMsg}
+              </p>
+            )}
+
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !turnstileToken}
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-white dark:text-slate-900"
             >
               <FileCheck2 className="h-4 w-4" />

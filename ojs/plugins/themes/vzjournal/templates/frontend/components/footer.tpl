@@ -25,6 +25,8 @@
 					<a href="{$vzPortalUrl|escape|default:"https://journal.vz.gay"}/cfp">Papan Call for Papers</a>
 					<a href="{url router=PKP\core\PKPApplication::ROUTE_PAGE page="oai" op="index"}">OAI-PMH 2.0 Repository Endpoint</a>
 					<a href="{url router=PKP\core\PKPApplication::ROUTE_PAGE page="search"}">Pencarian Naskah OJS</a>
+					<a href="/sitemap.xml">XML Sitemap OJS</a>
+					<a href="/llms.txt">AI Crawler Manifest (/llms.txt)</a>
 				</div>
 			</div>
 

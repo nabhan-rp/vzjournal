@@ -1,4 +1,5 @@
 import { getSeedScholarlyPapers } from '@/lib/portalD1Repo';
+import { detectRequestRoute } from '@/lib/seoMetadata';
 
 function escapeXml(str: string): string {
   return str
@@ -9,6 +10,8 @@ function escapeXml(str: string): string {
 }
 
 export async function GET() {
+  const route = await detectRequestRoute();
+  const origin = `https://${route.portalHost}`;
   const papers = getSeedScholarlyPapers();
   const itemsXml = papers
     .map(
@@ -26,9 +29,9 @@ export async function GET() {
   const rss = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
   <channel>
-    <title>VZ Journal — Open-Access Scholarly Feed (journal.vz.gay)</title>
-    <link>https://journal.vz.gay</link>
-    <description>Publikasi riset akses terbuka terbaru dari ekosistem VZ Journal &amp; OJS 3.6.</description>
+    <title>VZ Journal — Open-Access Scholarly Feed (${escapeXml(route.portalHost)})</title>
+    <link>${escapeXml(origin)}</link>
+    <description>Publikasi riset ilmiah akses terbuka terbaru dari ekosistem VZ Journal &amp; OJS 3.6.</description>
     <language>id-ID</language>
 ${itemsXml}
   </channel>

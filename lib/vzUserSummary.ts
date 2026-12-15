@@ -25,7 +25,7 @@ export async function handleInternalUserSummary(request: Request, env: Env): Pro
   if (request.method !== 'GET') {
     return Response.json(
       { ok: false, error: 'METHOD_NOT_ALLOWED' },
-      { status: 405, headers: { 'Cache-Control': 'no-store' } },
+      { status: 405, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
     );
   }
 
@@ -38,7 +38,7 @@ export async function handleInternalUserSummary(request: Request, env: Env): Pro
   if (!expectedSecret) {
     return Response.json(
       { ok: false, error: 'INTERNAL_RPC_NOT_CONFIGURED' },
-      { status: 503, headers: { 'Cache-Control': 'no-store' } },
+      { status: 503, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
     );
   }
 
@@ -46,7 +46,7 @@ export async function handleInternalUserSummary(request: Request, env: Env): Pro
   if (!(await timingSafeEquals(expectedSecret, providedSecret))) {
     return Response.json(
       { ok: false, error: 'UNAUTHORIZED_INTERNAL_RPC' },
-      { status: 401, headers: { 'Cache-Control': 'no-store' } },
+      { status: 401, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
     );
   }
 
@@ -64,7 +64,7 @@ export async function handleInternalUserSummary(request: Request, env: Env): Pro
   if (!vzSub && !legacySub && !userEmail && !vzMail) {
     return Response.json(
       { ok: false, error: 'MISSING_USER_IDENTITY' },
-      { status: 400, headers: { 'Cache-Control': 'no-store' } },
+      { status: 400, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
     );
   }
 
@@ -128,7 +128,10 @@ export async function handleInternalUserSummary(request: Request, env: Env): Pro
     },
     {
       status: 200,
-      headers: { 'Cache-Control': 'no-store' },
+      headers: {
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, nofollow, noarchive',
+      },
     },
   );
 }

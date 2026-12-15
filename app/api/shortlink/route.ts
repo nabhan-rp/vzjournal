@@ -1,12 +1,29 @@
 import { NextResponse } from 'next/server';
 import { getCloudflareEnv } from '@/lib/cloudflareEnv';
+import { extractClientIp, verifyTurnstileToken } from '@/lib/turnstileVerify';
 
 export async function POST(request: Request) {
   const env = getCloudflareEnv();
   const body = (await request.json().catch(() => null)) as {
     url?: string;
     slug?: string;
+    token?: string;
+    'cf-turnstile-response'?: string;
   } | null;
+
+  const token = body?.['cf-turnstile-response'] ?? body?.token;
+  const verdict = await verifyTurnstileToken({
+    token,
+    expectedAction: 'create_shortlink',
+    remoteIp: extractClientIp(request.headers),
+    env,
+  });
+  if (!verdict.ok) {
+    return NextResponse.json(
+      { ok: false, error: 'Verifikasi keamanan gagal. Silakan ulangi pembuatan shortlink.' },
+      { status: 403 },
+    );
+  }
 
   const targetUrl = (body?.url ?? '').trim();
   if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {

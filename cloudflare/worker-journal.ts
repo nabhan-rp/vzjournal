@@ -5,10 +5,18 @@ declare global {
     readonly default: Cache;
   }
 }
+import {
+  matchAiManifestPath,
+  serveEdgeAiManifest,
+  serveEdgeRobotsTxt,
+  serveEdgeSitemapXml,
+} from '../lib/aiCrawlerManifests';
 import { getHyperdriveBinding } from '../lib/cloudflareEnv';
 import { resolveJournalHost } from '../lib/hostRouter';
 import { checkOjsInstallProgress, countPendingOjsJobs } from '../lib/ojsHyperdriveRepo';
 import { ensurePortalD1Schema } from '../lib/portalD1Repo';
+import { extractClientIp, verifyTurnstileToken } from '../lib/turnstileVerify';
+import { handleOjsEdgeSsoRoute } from '../lib/vzOjsSso';
 import { handlePortalAuthRoute } from '../lib/vzPortalAuth';
 import { handleInternalUserSummary } from '../lib/vzUserSummary';
 import { OjsContainer } from './ojs-container';
@@ -118,6 +126,38 @@ async function handleOjsEngineTraffic(
 ): Promise<Response> {
   const url = new URL(request.url);
 
+  // 0. Edge Cloudflare Turnstile Gate on OJS 3.6 login, register, and lost-password POSTs
+  if (request.method === 'POST') {
+    let expectedAction: string | null = null;
+    if (/\/login\/signIn\/?$/i.test(url.pathname)) {
+      expectedAction = 'ojs_login';
+    } else if (/\/user\/register(?:User)?\/?$/i.test(url.pathname)) {
+      expectedAction = 'ojs_register';
+    } else if (/\/login\/requestResetPassword\/?$/i.test(url.pathname)) {
+      expectedAction = 'ojs_lost_password';
+    }
+
+    if (expectedAction) {
+      const formData = await request.clone().formData().catch(() => null);
+      const token = formData?.get('cf-turnstile-response');
+      const verdict = await verifyTurnstileToken({
+        token: typeof token === 'string' ? token : '',
+        expectedAction,
+        remoteIp: extractClientIp(request.headers),
+        env,
+      });
+      if (!verdict.ok) {
+        return new Response('Forbidden: Turnstile security verification failed.', {
+          status: 403,
+          headers: {
+            'Cache-Control': 'no-store',
+            'X-Robots-Tag': 'noindex, nofollow, noarchive',
+          },
+        });
+      }
+    }
+  }
+
   // 1. Direct R2 public assets (`/public/*`)
   if (url.pathname.startsWith('/public/')) {
     const key = url.pathname.replace(/^\/+/, '');
@@ -179,6 +219,12 @@ async function handleOjsEngineTraffic(
 
   const outHeaders = new Headers(containerRes.headers);
   outHeaders.set('X-VZ-Journal-Host', canonicalHost);
+  if (
+    containerRes.status === 200 &&
+    (outHeaders.get('Content-Type') ?? '').includes('text/html')
+  ) {
+    outHeaders.append('Link', '</llms.txt>; rel="describedby"; type="text/plain"');
+  }
 
   if (
     isCacheableGuestGet &&
@@ -231,20 +277,44 @@ export default {
       });
     }
 
-    const rawHost =
-      request.headers.get('x-vz-original-host') ||
-      request.headers.get('x-forwarded-host') ||
-      request.headers.get('host') ||
-      incomingUrl.hostname;
+    const isLocalEdgeHost =
+      incomingUrl.hostname === 'localhost' || incomingUrl.hostname === '127.0.0.1';
+    const rawHost = isLocalEdgeHost
+      ? request.headers.get('host') || incomingUrl.hostname
+      : incomingUrl.hostname;
 
     const route = resolveJournalHost(rawHost, incomingUrl.pathname, incomingUrl.search);
 
-    // 1. Canonical 301 Redirect for `ojs.jurnal.vz.gay` -> `ojs.journal.vz.gay`
+    // 0b. Edge OAuth/OIDC Callback & Login on `ojs.jurnal.<apex>` before alias redirect
+    if (
+      route.role === 'ojs-alias' &&
+      (incomingUrl.pathname === '/auth/callback' ||
+        incomingUrl.pathname === '/auth/login' ||
+        incomingUrl.pathname === '/auth/logout')
+    ) {
+      const aliasSsoRes = await handleOjsEdgeSsoRoute(request, env, route);
+      if (aliasSsoRes) return aliasSsoRes;
+    }
+
+    // 1. Canonical 301 Redirect for `ojs.jurnal.<apex>` -> `ojs.journal.<apex>`
     if (route.role === 'ojs-alias' && route.redirectToUrl) {
       return Response.redirect(route.redirectToUrl, 301);
     }
 
-    // 2. OJS 3.6 Engine Subdomain (`ojs.journal.vz.gay`) or local `/__ojs/*` debug prefix
+    // 1b. AI Crawler Manifests (`/llms`, `/llms.txt`, `/llms-full`, `/llms-full.txt`, `/llvm`, `/llvm.txt`, `/llvm-full`, `/llvm-full.txt`),
+    //     `/robots.txt`, and `/sitemap.xml` served straight from edge on BOTH `journal.<apex>` and `ojs.journal.<apex>`
+    const aiMatch = matchAiManifestPath(incomingUrl.pathname);
+    if (aiMatch && (request.method === 'GET' || request.method === 'HEAD')) {
+      return serveEdgeAiManifest(request, env, route, aiMatch);
+    }
+    if (incomingUrl.pathname === '/robots.txt' && (request.method === 'GET' || request.method === 'HEAD')) {
+      return serveEdgeRobotsTxt(request, route);
+    }
+    if (incomingUrl.pathname === '/sitemap.xml' && (request.method === 'GET' || request.method === 'HEAD')) {
+      return serveEdgeSitemapXml(request, env, route);
+    }
+
+    // 2. OJS 3.6 Engine Subdomain (`ojs.journal.<apex>`) or local `/__ojs/*` debug prefix
     if (route.role === 'ojs' || incomingUrl.pathname.startsWith('/__ojs/')) {
       if (route.role === 'ojs' && incomingUrl.pathname === '/__ojs_install_status') {
         const installedRaw = String(
@@ -267,18 +337,11 @@ export default {
           { headers: { 'Cache-Control': 'no-store' } },
         );
       }
-      if (route.role === 'ojs' && (incomingUrl.pathname === '/auth/callback' || incomingUrl.pathname === '/auth/login')) {
-        const rewritten = new URL(request.url);
-        rewritten.pathname =
-          incomingUrl.pathname === '/auth/callback'
-            ? '/index.php/index/vzauth/callback'
-            : '/index.php/index/vzauth/start';
-        return handleOjsEngineTraffic(
-          new Request(rewritten.toString(), request),
-          env,
-          ctx,
-          route.canonicalHost,
-        );
+      if (route.role === 'ojs') {
+        const ojsSsoRes = await handleOjsEdgeSsoRoute(request, env, route);
+        if (ojsSsoRes) {
+          return ojsSsoRes;
+        }
       }
       if (incomingUrl.pathname.startsWith('/__ojs/')) {
         const rewritten = new URL(request.url);
@@ -287,7 +350,7 @@ export default {
           new Request(rewritten.toString(), request),
           env,
           ctx,
-          'ojs.journal.vz.gay',
+          route.ojsHost,
         );
       }
       return handleOjsEngineTraffic(request, env, ctx, route.canonicalHost);
@@ -299,14 +362,14 @@ export default {
       return portalAuthResponse;
     }
 
-    // 3. Portal Subdomains (`journal.vz.gay` & `jurnal.vz.gay`) -> vinext App Router
+    // 3b. Portal Subdomains (`journal.<apex>` & `jurnal.<apex>`) -> vinext App Router
     if (env.JOURNAL_PORTAL_DB) {
       ctx.waitUntil(ensurePortalD1Schema(env.JOURNAL_PORTAL_DB).catch(() => undefined));
     }
 
     const portalHeaders = new Headers(request.headers);
     portalHeaders.set('x-vz-original-host', route.normalizedHost);
-    portalHeaders.set('x-vz-portal-host', route.canonicalHost);
+    portalHeaders.set('x-vz-portal-host', route.portalHost);
     portalHeaders.set('x-vz-host-role', route.role);
 
     const portalRequest = new Request(request, {
@@ -320,8 +383,14 @@ export default {
     );
 
     const outHeaders = new Headers(response.headers);
-    outHeaders.set('X-VZ-Portal-Host', route.canonicalHost);
+    outHeaders.set('X-VZ-Portal-Host', route.portalHost);
     outHeaders.set('X-VZ-Served-By', 'vzjournal-vinext-edge');
+    if (
+      response.status === 200 &&
+      (outHeaders.get('Content-Type') ?? '').includes('text/html')
+    ) {
+      outHeaders.append('Link', '</llms.txt>; rel="describedby"; type="text/plain"');
+    }
 
     return new Response(response.body, {
       status: response.status,

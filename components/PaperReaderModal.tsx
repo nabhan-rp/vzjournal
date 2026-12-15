@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -25,6 +25,7 @@ import {
 } from '@/lib/citationEngine';
 import type { CitationStyle, ScholarlyPaper } from '@/lib/seedCatalog';
 import { useJournal } from './JournalProvider';
+import { TurnstileWidget, type TurnstileWidgetHandle } from './TurnstileWidget';
 
 type ReaderTab = 'focus' | 'flipbook' | 'graph' | 'cite-data';
 
@@ -54,13 +55,18 @@ export function PaperReaderModal({
   const [citationStyle, setCitationStyle] = useState<CitationStyle>('apa');
   const [copiedCite, setCopiedCite] = useState(false);
   const [shortlink, setShortlink] = useState<string>('');
+  const [shortlinkError, setShortlinkError] = useState<string | null>(null);
   const [shortlinkLoading, setShortlinkLoading] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const shortlinkTurnstileRef = useRef<TurnstileWidgetHandle>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
 
   useEffect(() => {
     setActiveTab(initialTab);
     setSpreadIdx(0);
     setShortlink('');
+    setShortlinkError(null);
+    setTurnstileToken('');
     setIsSpeaking(false);
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
@@ -134,21 +140,42 @@ export function PaperReaderModal({
   };
 
   const handleGenerateShortlink = async () => {
+    if (!turnstileToken) return;
     setShortlinkLoading(true);
+    setShortlinkError(null);
     try {
       const res = await fetch('/api/shortlink', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           url: paper.doi ? `https://doi.org/${paper.doi}` : paper.url,
+          'cf-turnstile-response': turnstileToken,
         }),
       });
-      const data = (await res.json()) as { shortUrl?: string };
-      if (data.shortUrl) setShortlink(data.shortUrl);
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        shortUrl?: string;
+      } | null;
+      if (!res.ok || data?.ok !== true || !data.shortUrl) {
+        setShortlinkError(
+          data?.error ||
+            (lang === 'id'
+              ? 'Verifikasi keamanan gagal. Silakan ulangi pembuatan shortlink.'
+              : 'Security verification failed. Please retry shortlink creation.'),
+        );
+        return;
+      }
+      setShortlink(data.shortUrl);
     } catch {
-      setShortlink(`https://imy.li/vzj-${paper.year}`);
+      setShortlinkError(
+        lang === 'id'
+          ? 'Gagal membuat tautan pendek. Silakan coba lagi.'
+          : 'Unable to create shortlink. Please try again.',
+      );
     } finally {
       setShortlinkLoading(false);
+      shortlinkTurnstileRef.current?.reset();
     }
   };
 
@@ -617,8 +644,8 @@ export function PaperReaderModal({
                   <button
                     type="button"
                     onClick={handleGenerateShortlink}
-                    disabled={shortlinkLoading}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-[#2E3545] dark:bg-[#191E28] dark:text-slate-200"
+                    disabled={shortlinkLoading || !turnstileToken}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 dark:border-[#2E3545] dark:bg-[#191E28] dark:text-slate-200"
                   >
                     <Link2 className="h-3.5 w-3.5" />
                     <span>
@@ -631,6 +658,22 @@ export function PaperReaderModal({
                             : 'Create imy.li Shortlink'}
                     </span>
                   </button>
+                </div>
+
+                <div className="mt-3">
+                  <TurnstileWidget
+                    ref={shortlinkTurnstileRef}
+                    action="create_shortlink"
+                    onTokenChange={setTurnstileToken}
+                  />
+                  {shortlinkError && (
+                    <p
+                      role="alert"
+                      className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300"
+                    >
+                      {shortlinkError}
+                    </p>
+                  )}
                 </div>
               </div>
 

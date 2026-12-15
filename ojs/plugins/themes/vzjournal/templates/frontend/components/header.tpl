@@ -15,6 +15,11 @@
 		{/if}
 		· VZ Journal
 	</title>
+	<meta property="og:site_name" content="VZ Journal">
+	<meta property="og:type" content="{if $requestedPage|default:"" == "article"}article{else}website{/if}">
+	<meta name="twitter:card" content="summary_large_image">
+	<link rel="alternate" type="text/plain" title="LLMs Manifest" href="/llms.txt">
+	<link rel="alternate" type="text/plain" title="LLMs Full Reference" href="/llms-full.txt">
 
 	{* Prevent Dark/Light mode flash on initial paint *}
 	<script>

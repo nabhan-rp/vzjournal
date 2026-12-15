@@ -7,23 +7,46 @@ namespace APP\plugins\generic\vzAuth;
 use APP\core\Application;
 use APP\facades\Repo;
 use APP\template\TemplateManager;
+use PKP\core\PKPApplication;
 use PKP\plugins\GenericPlugin;
 use PKP\plugins\Hook;
 use PKP\security\Validation;
+use VzJournal\Serverless\CloudflareBindingsClient;
 
 /**
- * VZ Ecosystem Single Sign-On (OIDC / OAuth 2.0) Plugin for OJS 3.6.
- *
- * Connects `ojs.journal.vz.gay` to `accounts.vz.gay` (Auth0) and is forward-compatible
- * with ISNU (`*.isnu.me` — Identity: Secure, Native, Universal) via environment variables.
+ * VZ Ecosystem Single Sign-On (Edge OIDC PKCE + Hyperdrive User Provisioning)
+ * and Cloudflare Turnstile Plugin for OJS 3.6.
  */
 class VzAuthPlugin extends GenericPlugin
 {
+    private const DEFAULT_TURNSTILE_SITE_KEY = '0x4AAAAAAGWaOorjmzmCqhEP';
+
+    public function isSitePlugin(): bool
+    {
+        return true;
+    }
+
+    public function getEnabled($contextId = null): bool
+    {
+        $disabledEnv = strtolower(trim((string) (getenv('VZ_SSO_DISABLED') ?: 'false')));
+        if (in_array($disabledEnv, ['1', 'true', 'yes', 'on'], true)) {
+            return false;
+        }
+
+        $savedSetting = $this->getSetting(PKPApplication::SITE_CONTEXT_ID, 'enabled');
+        if ($savedSetting === false || $savedSetting === '0' || $savedSetting === 0) {
+            return false;
+        }
+
+        return $this->getClientId() !== '';
+    }
+
     public function register($category, $path, $mainContextId = null): bool
     {
         $success = parent::register($category, $path, $mainContextId);
         if ($success && $this->getEnabled($mainContextId)) {
-            Hook::add('TemplateManager::display', [$this, 'injectSsoLoginBanner']);
+            Hook::add('TemplateManager::display', [$this, 'injectSsoAndTurnstile']);
+            Hook::add('Templates::User::Register::BeforeForm', [$this, 'renderRegisterSsoBanner']);
             Hook::add('LoadHandler', [$this, 'routeSsoEndpoints']);
         }
         return $success;
@@ -31,18 +54,12 @@ class VzAuthPlugin extends GenericPlugin
 
     public function getDisplayName(): string
     {
-        return 'VZ Ecosystem SSO (accounts.vz.gay / ISNU OIDC)';
+        return 'VZ Ecosystem SSO (accounts.vz.gay OIDC PKCE) & Turnstile';
     }
 
     public function getDescription(): string
     {
-        return 'Provides 1-click OAuth2/OIDC sign-in for authors, reviewers, and readers across the vz.gay academic ecosystem.';
-    }
-
-    private function getDomain(): string
-    {
-        $raw = trim((string) (getenv('VZ_ACCOUNTS_ISSUER') ?: getenv('AUTH0_DOMAIN') ?: 'accounts.vz.gay'));
-        return preg_replace('#^https?://#i', '', rtrim($raw, '/')) ?: 'accounts.vz.gay';
+        return 'Provides 1-click OIDC PKCE sign-in via Akun VZ, automatic OJS account provisioning, and Cloudflare Turnstile verification.';
     }
 
     private function getClientId(): string
@@ -50,43 +67,140 @@ class VzAuthPlugin extends GenericPlugin
         return trim((string) (getenv('VZ_OIDC_CLIENT_ID') ?: getenv('AUTH0_CLIENT_ID') ?: 'vzjournal'));
     }
 
-    private function getClientSecret(): string
-    {
-        return trim((string) (getenv('VZ_OIDC_CLIENT_SECRET') ?: getenv('AUTH0_CLIENT_SECRET') ?: ''));
-    }
-
     private function getButtonLabel(): string
     {
         return trim((string) (getenv('AUTH0_BUTTON_LABEL') ?: 'Masuk dengan Akun VZ'));
     }
 
+    private function getTurnstileSiteKey(): string
+    {
+        $raw = trim((string) (getenv('TURNSTILE_SITE_KEY') ?: self::DEFAULT_TURNSTILE_SITE_KEY));
+        return $raw !== '' ? $raw : self::DEFAULT_TURNSTILE_SITE_KEY;
+    }
+
     /**
-     * Injects a clean "Continue with VZ Account" button above the OJS login form.
+     * Resolves the shared HMAC secret matching TypeScript `getSharedSsoSigningSecret()` byte-for-byte.
+     */
+    private function getSigningSecret(): string
+    {
+        foreach (['SESSION_SECRET', 'OJS_APP_KEY', 'OJS_SALT', 'INTERNAL_RPC_SECRET'] as $envName) {
+            $raw = trim((string) (getenv($envName) ?: ''));
+            if ($raw !== '') {
+                return $raw;
+            }
+        }
+        return 'vzjournal-ephemeral-session-key';
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function verifySignedHandoffTicket(string $ticket): ?array
+    {
+        $parts = explode('.', $ticket, 2);
+        if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') {
+            return null;
+        }
+        [$dataB64, $sigB64] = $parts;
+        $expectedSig = rtrim(
+            strtr(base64_encode(hash_hmac('sha256', $dataB64, $this->getSigningSecret(), true)), '+/', '-_'),
+            '='
+        );
+        if (!hash_equals($expectedSig, $sigB64)) {
+            return null;
+        }
+        $padded = strtr($dataB64, '-_', '+/') . str_repeat('=', (4 - strlen($dataB64) % 4) % 4);
+        $raw = base64_decode($padded, true);
+        if ($raw === false) {
+            return null;
+        }
+        $data = json_decode($raw, true);
+        if (!is_array($data)) {
+            return null;
+        }
+        $exp = (int) ($data['exp'] ?? 0);
+        if ($exp <= 0 || $exp < (time() - 5)) {
+            return null;
+        }
+        if (empty($data['jti']) || !is_string($data['jti']) || empty($data['userId'])) {
+            return null;
+        }
+        return $data;
+    }
+
+    private function sanitizeRelativePath(string $raw, string $fallback = '/index/id/submissions'): string
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '' || !str_starts_with($trimmed, '/') || str_starts_with($trimmed, '//') || str_starts_with($trimmed, '/\\')) {
+            return $fallback;
+        }
+        return $trimmed;
+    }
+
+    /**
+     * Renders instant Akun VZ signup/login card above the OJS registration form.
      *
      * @param array<int, mixed> $args
      */
-    public function injectSsoLoginBanner(string $hookName, array $args): bool
+    public function renderRegisterSsoBanner(string $hookName, array $args): bool
+    {
+        if ($this->getClientId() === '') {
+            return false;
+        }
+
+        $output = &$args[2];
+        $request = Application::get()->getRequest();
+        $ssoStartUrl = htmlspecialchars(
+            rtrim($request->getBaseUrl(), '/') . '/auth/login',
+            ENT_QUOTES,
+            'UTF-8'
+        );
+
+        $output .= <<<HTML
+<div class="vz-sso-box" style="margin:0 0 1.5rem;padding:1.1rem;border:1px solid var(--vz-border,#E2E8F0);border-radius:0.75rem;background:var(--vz-surface,#FFFFFF);">
+    <a href="{$ssoStartUrl}" rel="nofollow" class="vz-btn-primary" style="width:100%;padding:0.7rem 1rem;font-size:0.88rem;display:flex;justify-content:center;align-items:center;gap:0.5rem;">
+        <span>Daftar &amp; Masuk Instan dengan Akun VZ</span>
+    </a>
+    <p style="margin:0.55rem 0 0;font-size:0.75rem;color:var(--vz-text-muted,#64748B);text-align:center;">
+        Buat akun penulis &amp; pembaca OJS otomatis memakai Akun VZ tanpa mengisi formulir panjang.
+    </p>
+</div>
+HTML;
+        return false;
+    }
+
+    /**
+     * Injects Akun VZ SSO banner + Cloudflare Turnstile widgets onto OJS login, registration, and password reset forms.
+     *
+     * @param array<int, mixed> $args
+     */
+    public function injectSsoAndTurnstile(string $hookName, array $args): bool
     {
         /** @var TemplateManager|null $templateMgr */
         $templateMgr = $args[0] ?? null;
         $template = (string) ($args[1] ?? '');
 
-        if (!$templateMgr || $this->getClientId() === '') {
+        if (!$templateMgr) {
             return false;
         }
 
-        if (str_contains($template, 'frontend/pages/userLogin.tpl')) {
+        if (str_contains($template, 'frontend/pages/userLogin.tpl') && $this->getClientId() !== '') {
             $request = Application::get()->getRequest();
-            $redirectStartUrl = $request->getBaseUrl() . '/index.php/index/vzauth/start';
+            $baseUrl = rtrim($request->getBaseUrl(), '/');
+            $redirectStartUrl = htmlspecialchars($baseUrl . '/auth/login', ENT_QUOTES, 'UTF-8');
+            $setupPasswordUrl = htmlspecialchars($baseUrl . '/auth/login?intent=setup-password', ENT_QUOTES, 'UTF-8');
             $label = htmlspecialchars($this->getButtonLabel(), ENT_QUOTES, 'UTF-8');
 
             $buttonHtml = <<<HTML
 <div class="vz-sso-box" style="margin:0 0 1.5rem;padding:1.1rem;border:1px solid var(--vz-border,#E2E8F0);border-radius:0.75rem;background:var(--vz-surface,#FFFFFF);">
-    <a href="{$redirectStartUrl}" class="vz-btn-primary" style="width:100%;padding:0.7rem 1rem;font-size:0.88rem;display:flex;justify-content:center;align-items:center;gap:0.5rem;">
+    <a href="{$redirectStartUrl}" rel="nofollow" class="vz-btn-primary" style="width:100%;padding:0.7rem 1rem;font-size:0.88rem;display:flex;justify-content:center;align-items:center;gap:0.5rem;">
         <span>{$label}</span>
     </a>
     <p style="margin:0.55rem 0 0;font-size:0.75rem;color:var(--vz-text-muted,#64748B);text-align:center;">
         Single Sign-On Ekosistem vz.gay (Penulis, Mitra Bestari, &amp; Pembaca)
+    </p>
+    <p style="margin:0.35rem 0 0;font-size:0.74rem;text-align:center;">
+        <a href="{$setupPasswordUrl}" rel="nofollow" style="color:var(--vz-accent,#0B57D0);text-decoration:underline;">Buat / perbarui kata sandi OJS via Akun VZ</a>
     </p>
 </div>
 HTML;
@@ -94,11 +208,61 @@ HTML;
             $templateMgr->assign('loginMessage', $buttonHtml . $existingMsg);
         }
 
+        $turnstileAction = null;
+        $formId = '';
+        if (str_contains($template, 'frontend/pages/userLogin.tpl')) {
+            $turnstileAction = 'ojs_login';
+            $formId = 'login';
+        } elseif (str_contains($template, 'frontend/pages/userRegister.tpl')) {
+            $turnstileAction = 'ojs_register';
+            $formId = 'register';
+        } elseif (str_contains($template, 'frontend/pages/userLostPassword.tpl')) {
+            $turnstileAction = 'ojs_lost_password';
+            $formId = 'lostPasswordForm';
+        }
+
+        if ($turnstileAction !== null) {
+            $siteKeyJson = json_encode($this->getTurnstileSiteKey());
+            $actionJson = json_encode($turnstileAction);
+            $formIdJson = json_encode($formId);
+
+            $templateMgr->addHeader(
+                'vzTurnstileScript',
+                '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>'
+            );
+
+            $mountScript = <<<HTML
+<script>
+(function(){
+  document.addEventListener('DOMContentLoaded', function(){
+    var form = document.getElementById({$formIdJson}) || document.querySelector('form.cmp_form');
+    if (!form || form.querySelector('.cf-turnstile')) return;
+    var el = document.createElement('div');
+    el.className = 'cf-turnstile';
+    el.setAttribute('data-sitekey', {$siteKeyJson});
+    el.setAttribute('data-action', {$actionJson});
+    el.style.margin = '1rem 0';
+    var buttons = form.querySelector('.buttons') || form.querySelector('button[type="submit"]');
+    if (buttons && buttons.parentNode) {
+      buttons.parentNode.insertBefore(el, buttons);
+    } else {
+      form.appendChild(el);
+    }
+    if (window.turnstile && typeof window.turnstile.render === 'function') {
+      try { window.turnstile.render(el); } catch (e) {}
+    }
+  });
+})();
+</script>
+HTML;
+            $templateMgr->addHeader('vzTurnstileMount', $mountScript);
+        }
+
         return false;
     }
 
     /**
-     * Handles `/vzauth/start` and `/vzauth/callback` OAuth2 Authorization Code + PKCE flow.
+     * Handles `/vzauth/start`, `/vzauth/handoff`, and `/vzauth/callback`.
      *
      * @param array<int, mixed> $args
      */
@@ -111,154 +275,83 @@ HTML;
             return false;
         }
 
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
-
-        $request = Application::get()->getRequest();
-        $callbackUrl = rtrim($request->getBaseUrl(), '/') . '/auth/callback';
-        $domain = $this->getDomain();
-        $clientId = $this->getClientId();
-
-        if ($op === 'start') {
-            $state = bin2hex(random_bytes(16));
-            $verifier = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-            $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
-
-            $_SESSION['vzauth_state'] = $state;
-            $_SESSION['vzauth_verifier'] = $verifier;
-
-            $authorizeUrl = 'https://' . $domain . '/oauth/authorize?' . http_build_query([
-                'response_type' => 'code',
-                'client_id' => $clientId,
-                'redirect_uri' => $callbackUrl,
-                'scope' => 'openid profile email',
-                'state' => $state,
-                'code_challenge' => $challenge,
-                'code_challenge_method' => 'S256',
-            ]);
-
-            header('Location: ' . $authorizeUrl, true, 302);
+        $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+        $purpose = strtolower((string) ($_SERVER['HTTP_PURPOSE'] ?? ''));
+        $secPurpose = strtolower((string) ($_SERVER['HTTP_SEC_PURPOSE'] ?? ''));
+        if (
+            $method === 'HEAD' ||
+            $purpose === 'prefetch' ||
+            str_contains($secPurpose, 'prefetch') ||
+            str_contains($secPurpose, 'prerender')
+        ) {
+            http_response_code(204);
+            header('Cache-Control: no-store');
+            header('X-Robots-Tag: noindex, nofollow, noarchive');
             exit;
         }
 
-        if ($op === 'callback') {
-            $expectedState = (string) ($_SESSION['vzauth_state'] ?? '');
-            $verifier = (string) ($_SESSION['vzauth_verifier'] ?? '');
-            unset($_SESSION['vzauth_state'], $_SESSION['vzauth_verifier']);
+        $request = Application::get()->getRequest();
+        $baseUrl = rtrim($request->getBaseUrl(), '/');
 
-            $incomingState = (string) ($_GET['state'] ?? '');
-            $code = (string) ($_GET['code'] ?? '');
+        if ($op === 'start' || $op === 'callback') {
+            header('Cache-Control: no-store');
+            header('X-Robots-Tag: noindex, nofollow, noarchive');
+            header('Location: ' . $baseUrl . '/auth/login', true, 302);
+            exit;
+        }
 
-            if ($expectedState === '' || $code === '' || !hash_equals($expectedState, $incomingState)) {
-                header('Location: ' . $request->getBaseUrl() . '/index.php/index/login?sso_error=invalid_state', true, 302);
+        if ($op === 'handoff') {
+            if (session_status() === PHP_SESSION_NONE) {
+                session_start();
+            }
+
+            $ticket = trim((string) ($_GET['ticket'] ?? ''));
+            $claims = $this->verifySignedHandoffTicket($ticket);
+            if (!is_array($claims)) {
+                header('Cache-Control: no-store');
+                header('X-Robots-Tag: noindex, nofollow, noarchive');
+                header('Location: ' . $baseUrl . '/index/id/login?sso_error=invalid_handoff', true, 302);
                 exit;
             }
 
-            $exchangeToken = static function (array $payload) use ($domain): ?string {
-                $tokenCtx = stream_context_create([
-                    'http' => [
-                        'method' => 'POST',
-                        'header' => "Content-Type: application/x-www-form-urlencoded\r\nAccept: application/json",
-                        'content' => http_build_query($payload),
-                        'ignore_errors' => true,
-                        'timeout' => 15,
-                    ],
-                ]);
-                $raw = @file_get_contents('https://' . $domain . '/oauth/token', false, $tokenCtx);
-                return is_string($raw) ? $raw : null;
-            };
-
-            $tokenPayload = [
-                'grant_type' => 'authorization_code',
-                'client_id' => $clientId,
-                'code' => $code,
-                'redirect_uri' => $callbackUrl,
-                'code_verifier' => $verifier,
-            ];
-            if ($this->getClientSecret() !== '') {
-                $tokenPayload['client_secret'] = $this->getClientSecret();
-            }
-
-            $tokenRaw = $exchangeToken($tokenPayload);
-            $tokenData = is_string($tokenRaw) ? json_decode($tokenRaw, true) : null;
-            if (
-                isset($tokenPayload['client_secret']) &&
-                is_array($tokenData) &&
-                empty($tokenData['access_token']) &&
-                str_contains((string) ($tokenData['error_description'] ?? ''), 'client_secret_hash is not configured')
-            ) {
-                unset($tokenPayload['client_secret']);
-                $tokenRaw = $exchangeToken($tokenPayload);
-                $tokenData = is_string($tokenRaw) ? json_decode($tokenRaw, true) : null;
-            }
-
-            $accessToken = is_array($tokenData) ? (string) ($tokenData['access_token'] ?? '') : '';
-
-            if ($accessToken === '') {
-                header('Location: ' . $request->getBaseUrl() . '/index.php/index/login?sso_error=token_exchange', true, 302);
-                exit;
-            }
-
-            $userCtx = stream_context_create([
-                'http' => [
-                    'method' => 'GET',
-                    'header' => "Authorization: Bearer {$accessToken}\r\nAccept: application/json",
-                    'timeout' => 15,
-                ],
-            ]);
-            $userRaw = @file_get_contents('https://' . $domain . '/oauth/userinfo', false, $userCtx);
-            $profile = is_string($userRaw) ? json_decode($userRaw, true) : null;
-
-            $email = is_array($profile) ? strtolower(trim((string) ($profile['email'] ?? ''))) : '';
-            $vzMail = is_array($profile) ? strtolower(trim((string) ($profile['vz_mail'] ?? ''))) : '';
-            $preferredUsername = is_array($profile) ? strtolower(trim((string) ($profile['preferred_username'] ?? ''))) : '';
-            $emailVerified = is_array($profile) && (bool) ($profile['email_verified'] ?? false);
-
-            if ($email === '' || !$emailVerified) {
-                header('Location: ' . $request->getBaseUrl() . '/index.php/index/login?sso_error=unverified_email', true, 302);
-                exit;
-            }
-
-            $candidateEmails = array_values(array_unique(array_filter([
-                $email,
-                $vzMail,
-                $preferredUsername !== '' ? $preferredUsername . '@vz.gay' : '',
-                $preferredUsername !== '' ? $preferredUsername . '@imy.li' : '',
-            ])));
-
-            $user = null;
-            foreach ($candidateEmails as $candidate) {
-                $user = Repo::user()->getByEmail($candidate, true);
-                if ($user) {
-                    break;
+            if (!class_exists(CloudflareBindingsClient::class)) {
+                $bindingsPath = dirname(__DIR__, 4) . '/serverless/CloudflareBindingsClient.php';
+                if (is_file($bindingsPath)) {
+                    require_once $bindingsPath;
                 }
             }
-            if (!$user) {
-                $baseUsername = preg_replace('/[^a-z0-9_]/', '', strtolower(explode('@', $email)[0])) ?: 'vzauthor';
-                $username = substr($baseUsername, 0, 20) . substr(bin2hex(random_bytes(3)), 0, 5);
-                $fullName = trim((string) ($profile['name'] ?? $baseUsername));
-                $parts = preg_split('/\s+/', $fullName, 2) ?: [$fullName];
 
-                $newUser = Repo::user()->newDataObject();
-                $newUser->setUsername($username);
-                $newUser->setEmail($email);
-                $newUser->setPassword(Validation::encryptCredentials($username, bin2hex(random_bytes(24))));
-                $newUser->setGivenName($parts[0] ?: $username, 'id');
-                $newUser->setGivenName($parts[0] ?: $username, 'en');
-                if (!empty($parts[1])) {
-                    $newUser->setFamilyName($parts[1], 'id');
-                    $newUser->setFamilyName($parts[1], 'en');
+            $bindingsClient = new CloudflareBindingsClient();
+            $kvKey = 'ojs:handoff:' . (string) $claims['jti'];
+            $kvRecord = $bindingsClient->kvGet($kvKey);
+            if (!$bindingsClient->isLocal()) {
+                if ($kvRecord === null) {
+                    header('Cache-Control: no-store');
+                    header('X-Robots-Tag: noindex, nofollow, noarchive');
+                    header('Location: ' . $baseUrl . '/index/id/login?sso_error=expired_handoff', true, 302);
+                    exit;
                 }
-                $newUser->setDateRegistered(\PKP\core\Core::getCurrentDate());
-                $newUser->setInlineHelp(true);
-                Repo::user()->add($newUser);
-                $user = $newUser;
+                $bindingsClient->kvDelete($kvKey);
+            } elseif ($kvRecord !== null) {
+                $bindingsClient->kvDelete($kvKey);
+            }
+
+            $userId = (int) $claims['userId'];
+            $user = $userId > 0 ? Repo::user()->get($userId, true) : null;
+            if (!$user || $user->getDisabled()) {
+                header('Cache-Control: no-store');
+                header('X-Robots-Tag: noindex, nofollow, noarchive');
+                header('Location: ' . $baseUrl . '/index/id/login?sso_error=account_unavailable', true, 302);
+                exit;
             }
 
             $reason = null;
             Validation::registerUserSession($user, $reason);
-            header('Location: ' . $request->getBaseUrl() . '/index.php/index/submissions', true, 302);
+
+            $nextPath = $this->sanitizeRelativePath((string) ($claims['nextUrl'] ?? '/index/id/submissions'));
+            header('Cache-Control: no-store');
+            header('X-Robots-Tag: noindex, nofollow, noarchive');
+            header('Location: ' . $baseUrl . $nextPath, true, 302);
             exit;
         }
 
